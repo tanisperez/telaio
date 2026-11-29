@@ -10,8 +10,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use telaio_ui::components::{
     GhostButton, LabeledRow, NumberStepper, SearchableSelect, SecondaryButton, SectionHeading,
-    SelectHandle, SelectOption, SettingsCategory, SettingsLayout, ThemeCard, on_pick, select_state,
-    settings_dialog, switch_halo,
+    SelectHandle, SelectOption, SettingsCategory, SettingsLayout, Slider, SliderEvent, SliderState,
+    ThemeCard, on_pick, select_state, settings_dialog, switch_halo,
 };
 use telaio_ui::{Palette, PaletteExt, ThemeChoice};
 
@@ -129,7 +129,21 @@ pub struct SettingsDemo {
     verify: bool,
     follow: bool,
     verbose: bool,
+    /// The opacity slider, from 30 % to 100 % in steps of 5 %, and a disabled one.
+    pub(crate) opacity: Entity<SliderState>,
+    pub(crate) opacity_disabled: Entity<SliderState>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// A slider state for an opacity, as tterm's (#63).
+fn opacity_state(value: f32, cx: &mut App) -> Entity<SliderState> {
+    cx.new(|_| {
+        SliderState::new()
+            .min(0.3)
+            .max(1.0)
+            .step(0.05)
+            .default_value(value)
+    })
 }
 
 impl SettingsDemo {
@@ -139,7 +153,18 @@ impl SettingsDemo {
         let font = select_state(font_options(), Some("Geist"), true, window, cx);
         let dialog_level = select_state(level_options(), Some("2"), false, window, cx);
         let dialog_font = select_state(font_options(), Some("Geist"), true, window, cx);
+        let opacity = opacity_state(0.7, cx);
+        let opacity_disabled = opacity_state(0.5, cx);
         let subscriptions = vec![
+            cx.subscribe_in(
+                &opacity,
+                window,
+                |gallery, _, event: &SliderEvent, _, cx| {
+                    if let SliderEvent::Release(value) = event {
+                        gallery.record(format!("Opacity: {:.0} %", value.end() * 100.0), cx);
+                    }
+                },
+            ),
             on_pick(&level, window, cx, |gallery, value, _, cx| {
                 let name = value
                     .parse::<usize>()
@@ -170,6 +195,8 @@ impl SettingsDemo {
             verify: true,
             follow: true,
             verbose: false,
+            opacity,
+            opacity_disabled,
             _subscriptions: subscriptions,
         }
     }
@@ -180,7 +207,7 @@ impl Gallery {
     pub(crate) fn render_settings_demo(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = cx.palette();
         let demo = &self.settings;
-        let caption = |text: &'static str| {
+        let caption = |text: SharedString| {
             div()
                 .text_size(px(11.0))
                 .text_color(palette.fg_subtle)
@@ -197,13 +224,39 @@ impl Gallery {
                         v_flex()
                             .gap_1()
                             .child(SearchableSelect::new("demo-level", &demo.level))
-                            .child(caption("Short list, no search")),
+                            .child(caption("Short list, no search".into())),
                     )
                     .child(
                         v_flex()
                             .gap_1()
                             .child(SearchableSelect::new("demo-font", &demo.font))
-                            .child(caption("60 fonts, searchable, 12 rows kept")),
+                            .child(caption("60 fonts, searchable, 12 rows kept".into())),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap(px(24.0))
+                    .items_start()
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                div().w(px(160.0)).child(
+                                    Slider::new(&demo.opacity).accessibility_label("Opacity"),
+                                ),
+                            )
+                            .child(caption(slider_caption(&demo.opacity, cx))),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .w(px(160.0))
+                                    .child(Slider::new(&demo.opacity_disabled).disabled(true)),
+                            )
+                            .child(caption("Disabled".into())),
                     ),
             )
             .child(h_flex().child(
@@ -425,4 +478,10 @@ fn switch_section<const N: usize>(
             .description(description)
         }))
         .into_any_element()
+}
+
+/// The caption of a slider: its value, and the keys that move it.
+fn slider_caption(state: &Entity<SliderState>, cx: &App) -> SharedString {
+    let value = state.read(cx).value().end();
+    format!("Opacity {:.0} %, drag or use the arrow keys", value * 100.0).into()
 }

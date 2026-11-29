@@ -66,6 +66,12 @@ pub const INPUT_PADDING_X: f32 = 9.0;
 pub const INPUT_HALO: f32 = 2.0;
 /// Padding around a checkbox's 16 px box, the halo it shows on hover (22 px in all).
 pub const CHECKBOX_HALO_PADDING: f32 = 3.0;
+/// Height of a [`crate::components::Slider`], the row its thumb moves in.
+pub const SLIDER_HEIGHT: f32 = 18.0;
+/// Height of a slider's track.
+pub const SLIDER_TRACK_HEIGHT: f32 = 4.0;
+/// Diameter of a slider's thumb.
+pub const SLIDER_THUMB_SIZE: f32 = 14.0;
 
 /// Width of the checkbox and delete columns of a `KeyValueTable`.
 pub const KEY_VALUE_SIDE_COL_WIDTH: f32 = 30.0;

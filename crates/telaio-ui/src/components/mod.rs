@@ -34,6 +34,7 @@ pub mod segmented_control;
 pub mod select_trigger;
 pub mod settings;
 pub mod shortcuts;
+pub mod slider;
 pub mod status_badge;
 pub mod switch_halo;
 pub mod tab_menu;
@@ -95,6 +96,7 @@ pub use shortcuts::{
     MODIFIER_KEY, OPEN_SHORTCUTS_KEYSTROKE, Shortcut, ShortcutGroup, open_hint, open_keys,
     open_shortcuts_dialog, open_tooltip,
 };
+pub use slider::{Slider, SliderEvent, SliderState, SliderValue};
 pub use status_badge::StatusBadge;
 pub use switch_halo::switch_halo;
 pub use tab_menu::{

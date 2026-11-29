@@ -61,7 +61,8 @@ Postino as the reference implementation.
   states, `input_halo` for a container that draws an input's border), `text_field`,
   `text_field_with_error`, `TextArea` (multi line plain text),
   `CodeEditor` (gpui-component's `Editor` in the app's box), `InlineMessage`, `Card`,
-  `ScrollbarOverlay`, `ProgressBar`, `NumberStepper`, `SearchableSelect` (a select with an
+  `ScrollbarOverlay`, `ProgressBar`, `Slider` (one value on a track, from a `SliderState` the app
+  keeps), `NumberStepper`, `SearchableSelect` (a select with an
   optional search box, from a `select_state` the app creates once), `SearchableMenu` (a popover with a
   search box, action buttons, grouped rows with a badge, a toggle and a submenu, and a create row,
   driven by a `SearchableMenuState` the app creates once; Postino's branch menu), `SectionLabel`, the Settings
