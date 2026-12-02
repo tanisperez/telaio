@@ -12,9 +12,13 @@
 //! The list is gpui-component's: it scrolls with a scrollbar, sits under the box when it fits
 //! and above it when it does not, and with the search box gives keyboard access (type to filter,
 //! arrows, Enter).
+//!
+//! An option may carry a [`ColorPreview`], a small chip with a background, a text sample and a
+//! few colors, drawn before its label in the list and in the box (a color theme picker).
 
 use gpui_kit::component::Icon;
 use gpui_kit::component::IndexPath;
+use gpui_kit::component::h_flex;
 use gpui_kit::component::searchable_list::{
     SearchableListDelegate, SearchableListItem, SearchableVec,
 };
@@ -29,12 +33,72 @@ use crate::metrics::{
     SELECT_WIDTH,
 };
 
+/// Width of the chip of a [`ColorPreview`].
+const PREVIEW_WIDTH: f32 = 64.0;
+/// Height of the chip of a [`ColorPreview`].
+const PREVIEW_HEIGHT: f32 = 18.0;
+/// Diameter of each color dot of a [`ColorPreview`].
+const PREVIEW_DOT: f32 = 6.0;
+/// The chip's outline: a neutral gray that shows on dark and light fills alike.
+const PREVIEW_BORDER: Hsla = Hsla {
+    h: 0.0,
+    s: 0.0,
+    l: 0.5,
+    a: 0.35,
+};
+
+/// A chip drawn before an option's label: `ab` in `foreground` on `background`, then a dot of
+/// each of `colors` (the first five are shown).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColorPreview {
+    /// The chip's fill.
+    pub background: Hsla,
+    /// The color of the `ab` sample.
+    pub foreground: Hsla,
+    /// The dots after the sample.
+    pub colors: Vec<Hsla>,
+}
+
+impl ColorPreview {
+    fn render(&self) -> impl IntoElement {
+        let mut chip = h_flex()
+            .flex_none()
+            .w(px(PREVIEW_WIDTH))
+            .h(px(PREVIEW_HEIGHT))
+            .px(px(5.0))
+            .gap(px(3.0))
+            .items_center()
+            .rounded(px(4.0))
+            .border_1()
+            .border_color(PREVIEW_BORDER)
+            .bg(self.background)
+            .child(
+                div()
+                    .mr(px(2.0))
+                    .text_size(px(10.5))
+                    .text_color(self.foreground)
+                    .child("ab"),
+            );
+        for color in self.colors.iter().take(5) {
+            chip = chip.child(
+                div()
+                    .flex_none()
+                    .size(px(PREVIEW_DOT))
+                    .rounded_full()
+                    .bg(*color),
+            );
+        }
+        chip
+    }
+}
+
 /// One choice of a select.
 #[derive(Clone)]
 pub struct SelectOption {
     value: SharedString,
     label: SharedString,
     disabled: bool,
+    preview: Option<ColorPreview>,
 }
 
 impl SelectOption {
@@ -44,7 +108,33 @@ impl SelectOption {
             value: value.into(),
             label: label.into(),
             disabled: false,
+            preview: None,
         }
+    }
+
+    /// Draws `preview` before the label, in the list and in the box.
+    pub fn preview(mut self, preview: ColorPreview) -> Self {
+        self.preview = Some(preview);
+        self
+    }
+
+    /// The preview, then the label.
+    fn with_preview(&self, preview: &ColorPreview) -> AnyElement {
+        h_flex()
+            .gap(px(8.0))
+            .items_center()
+            .overflow_hidden()
+            .child(preview.render())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .child(self.label.clone()),
+            )
+            .into_any_element()
     }
 
     /// Whether the option is listed but cannot be picked.
@@ -59,6 +149,7 @@ impl SelectOption {
             value: format!("\u{0}filler-{index}").into(),
             label: label.into(),
             disabled: true,
+            preview: None,
         }
     }
 }
@@ -68,6 +159,19 @@ impl SearchableListItem for SelectOption {
 
     fn title(&self) -> SharedString {
         self.label.clone()
+    }
+
+    fn display_title(&self) -> Option<AnyElement> {
+        self.preview
+            .as_ref()
+            .map(|preview| self.with_preview(preview))
+    }
+
+    fn render(&self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        match &self.preview {
+            Some(preview) => self.with_preview(preview),
+            None => self.label.clone().into_any_element(),
+        }
     }
 
     fn value(&self) -> &SharedString {

@@ -9,9 +9,9 @@ use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use telaio_ui::components::{
-    GhostButton, LabeledRow, NumberStepper, SearchableSelect, SecondaryButton, SectionHeading,
-    SelectHandle, SelectOption, SettingsCategory, SettingsLayout, Slider, SliderEvent, SliderState,
-    ThemeCard, on_pick, select_state, settings_dialog, switch_halo,
+    ColorPreview, GhostButton, LabeledRow, NumberStepper, SearchableSelect, SecondaryButton,
+    SectionHeading, SelectHandle, SelectOption, SettingsCategory, SettingsLayout, Slider,
+    SliderEvent, SliderState, ThemeCard, on_pick, select_state, settings_dialog, switch_halo,
 };
 use telaio_ui::{Palette, PaletteExt, ThemeChoice};
 
@@ -92,6 +92,60 @@ fn font_options() -> Vec<SelectOption> {
         .collect()
 }
 
+/// Sample color themes: name, background, text, then red, green, yellow, blue and magenta.
+const THEMES: [(&str, u32, u32, [u32; 5]); 6] = [
+    (
+        "Catppuccin Mocha",
+        0x1e1e2e,
+        0xcdd6f4,
+        [0xf38ba8, 0xa6e3a1, 0xf9e2af, 0x89b4fa, 0xf5c2e7],
+    ),
+    (
+        "Dracula",
+        0x282a36,
+        0xf8f8f2,
+        [0xff5555, 0x50fa7b, 0xf1fa8c, 0xbd93f9, 0xff79c6],
+    ),
+    (
+        "Gruvbox Dark",
+        0x282828,
+        0xebdbb2,
+        [0xcc241d, 0x98971a, 0xd79921, 0x458588, 0xb16286],
+    ),
+    (
+        "Nord",
+        0x2e3440,
+        0xd8dee9,
+        [0xbf616a, 0xa3be8c, 0xebcb8b, 0x81a1c1, 0xb48ead],
+    ),
+    (
+        "Catppuccin Latte",
+        0xeff1f5,
+        0x4c4f69,
+        [0xd20f39, 0x40a02b, 0xdf8e1d, 0x1e66f5, 0xea76cb],
+    ),
+    (
+        "Solarized Light",
+        0xfdf6e3,
+        0x657b83,
+        [0xdc322f, 0x859900, 0xb58900, 0x268bd2, 0xd33682],
+    ),
+];
+
+/// The options of the theme select, each with its color preview.
+fn theme_options() -> Vec<SelectOption> {
+    THEMES
+        .iter()
+        .map(|(name, background, foreground, colors)| {
+            SelectOption::new(*name, *name).preview(ColorPreview {
+                background: rgb(*background).into(),
+                foreground: rgb(*foreground).into(),
+                colors: colors.iter().map(|color| rgb(*color).into()).collect(),
+            })
+        })
+        .collect()
+}
+
 /// The options of the short select: the value is the position, apart from the label.
 fn level_options() -> Vec<SelectOption> {
     LEVELS
@@ -118,6 +172,8 @@ pub struct SettingsDemo {
     pub(crate) level: SelectHandle,
     /// A long select with a search box.
     pub(crate) font: SelectHandle,
+    /// A searchable select whose options carry a color preview.
+    pub(crate) theme_select: SelectHandle,
     /// The same two selects inside the sample dialog, so their popups do not share state with the
     /// ones on the page.
     dialog_level: SelectHandle,
@@ -151,6 +207,7 @@ impl SettingsDemo {
     pub fn new(window: &mut Window, cx: &mut Context<Gallery>) -> Self {
         let level = select_state(level_options(), Some("2"), false, window, cx);
         let font = select_state(font_options(), Some("Geist"), true, window, cx);
+        let theme_select = select_state(theme_options(), Some("Nord"), true, window, cx);
         let dialog_level = select_state(level_options(), Some("2"), false, window, cx);
         let dialog_font = select_state(font_options(), Some("Geist"), true, window, cx);
         let opacity = opacity_state(0.7, cx);
@@ -177,6 +234,9 @@ impl SettingsDemo {
             on_pick(&font, window, cx, |gallery, value, _, cx| {
                 gallery.record(format!("Font: {value}"), cx);
             }),
+            on_pick(&theme_select, window, cx, |gallery, value, _, cx| {
+                gallery.record(format!("Theme: {value}"), cx);
+            }),
             on_pick(&dialog_level, window, cx, |gallery, value, _, cx| {
                 gallery.record(format!("Dialog log level: {value}"), cx);
             }),
@@ -187,6 +247,7 @@ impl SettingsDemo {
         Self {
             level,
             font,
+            theme_select,
             dialog_level,
             dialog_font,
             category: 0,
@@ -231,6 +292,15 @@ impl Gallery {
                             .gap_1()
                             .child(SearchableSelect::new("demo-font", &demo.font))
                             .child(caption("60 fonts, searchable, 12 rows kept".into())),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                SearchableSelect::new("demo-theme", &demo.theme_select)
+                                    .width(240.0),
+                            )
+                            .child(caption("Color themes, with a preview".into())),
                     ),
             )
             .child(

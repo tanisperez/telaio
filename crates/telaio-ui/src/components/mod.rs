@@ -85,8 +85,8 @@ pub use searchable_menu::{
     SubmenuEntry, SubmenuItem,
 };
 pub use searchable_select::{
-    PaddedOptions, SearchableSelect, SelectHandle, SelectOption, on_pick, pick, select_state,
-    set_options,
+    ColorPreview, PaddedOptions, SearchableSelect, SelectHandle, SelectOption, on_pick, pick,
+    select_state, set_options,
 };
 pub use section_label::SectionLabel;
 pub use segmented_control::{SegmentedControl, SegmentedItem};
