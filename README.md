@@ -63,7 +63,8 @@ Postino as the reference implementation.
   `CodeEditor` (gpui-component's `Editor` in the app's box), `InlineMessage`, `Card`,
   `ScrollbarOverlay`, `ProgressBar`, `Slider` (one value on a track, from a `SliderState` the app
   keeps), `NumberStepper`, `SearchableSelect` (a select with an
-  optional search box, from a `select_state` the app creates once), `SearchableMenu` (a popover with a
+  optional search box, from a `select_state` the app creates once; an option may carry a
+  `ColorPreview` chip, as tterm's color themes), `SearchableMenu` (a popover with a
   search box, action buttons, grouped rows with a badge, a toggle and a submenu, and a create row,
   driven by a `SearchableMenuState` the app creates once; Postino's branch menu), `SectionLabel`, the Settings
   dialog pieces (`settings_dialog`, `SettingsLayout` with its `SettingsCategory` list,
@@ -319,12 +320,12 @@ repository, all at the same tag:
 
 ```toml
 [workspace.dependencies]
-telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.33.0" }
-telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.33.0" }
-telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.33.0" }
-telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.33.0" }
-telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.33.0" }
-telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.33.0", features = ["javascript"] }
+telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.34.0" }
+telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.34.0" }
+telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.34.0" }
+telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.34.0" }
+telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.34.0" }
+telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.34.0", features = ["javascript"] }
 ```
 
 telaio pins `gpui-kit` to the exact version the apps use, and its other dependencies use the same
