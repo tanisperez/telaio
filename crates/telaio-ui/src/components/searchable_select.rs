@@ -33,8 +33,6 @@ use crate::metrics::{
     SELECT_WIDTH,
 };
 
-/// Width of the chip of a [`ColorPreview`].
-const PREVIEW_WIDTH: f32 = 64.0;
 /// Height of the chip of a [`ColorPreview`].
 const PREVIEW_HEIGHT: f32 = 18.0;
 /// Diameter of each color dot of a [`ColorPreview`].
@@ -48,7 +46,8 @@ const PREVIEW_BORDER: Hsla = Hsla {
 };
 
 /// A chip drawn before an option's label: `ab` in `foreground` on `background`, then a dot of
-/// each of `colors` (the first five are shown).
+/// each of `colors` (the first five are shown). The chip takes the width of its content, so
+/// options with the same number of colors line up.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorPreview {
     /// The chip's fill.
@@ -63,7 +62,6 @@ impl ColorPreview {
     fn render(&self) -> impl IntoElement {
         let mut chip = h_flex()
             .flex_none()
-            .w(px(PREVIEW_WIDTH))
             .h(px(PREVIEW_HEIGHT))
             .px(px(5.0))
             .gap(px(3.0))
@@ -74,6 +72,7 @@ impl ColorPreview {
             .bg(self.background)
             .child(
                 div()
+                    .flex_none()
                     .mr(px(2.0))
                     .text_size(px(10.5))
                     .text_color(self.foreground)
