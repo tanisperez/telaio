@@ -28,6 +28,12 @@ fn indent(depth: usize) -> f32 {
     TREE_ROW_PADDING_LEFT + depth as f32 * TREE_ROW_INDENT
 }
 
+/// Where the indent guide of `level` goes in a row: under the chevron of the folder at that
+/// level.
+fn guide_x(level: usize) -> f32 {
+    indent(level) + (TREE_ROW_ICON_WIDTH / 2.0).floor()
+}
+
 /// One row of a tree: indentation by depth, a chevron on a folder, an optional leading element,
 /// the label, an optional detail text after it, an optional trailing element visible on hover, an
 /// optional suffix always visible at the very end, and the hover, pressed and selected
@@ -44,6 +50,7 @@ pub struct TreeRow {
     selected: bool,
     neutral: Option<bool>,
     strikethrough: bool,
+    guides: Option<Option<usize>>,
     leading: Option<AnyElement>,
     trailing: Option<AnyElement>,
     suffix: Option<AnyElement>,
@@ -62,6 +69,7 @@ impl TreeRow {
             selected: false,
             neutral: None,
             strikethrough: false,
+            guides: None,
             leading: None,
             trailing: None,
             suffix: None,
@@ -107,6 +115,15 @@ impl TreeRow {
     /// list of changes).
     pub fn strikethrough(mut self, strikethrough: bool) -> Self {
         self.strikethrough = strikethrough;
+        self
+    }
+
+    /// Draws an indent guide for each level above the row: a 1 px line in `border` under the
+    /// chevron of each folder it is in, joining the rows of the same folder. The guide at level
+    /// `active` (the folder that holds the selection, as in a file tree) is drawn in `fg_subtle`.
+    /// A selected row covers them.
+    pub fn indent_guides(mut self, active: Option<usize>) -> Self {
+        self.guides = Some(active);
         self
     }
 
@@ -170,9 +187,33 @@ impl RenderOnce for TreeRow {
             palette.fg
         };
 
+        // The selection covers the guides, as an opaque highlight would: a line through its
+        // ring reads as a stray mark.
+        let guides = self.guides.filter(|_| !self.selected).map(|active| {
+            // Inside the row's border, which every neutral row has.
+            let border = if neutral.is_some() { 1.0 } else { 0.0 };
+            (0..self.depth)
+                .map(|level| {
+                    div()
+                        .absolute()
+                        .top(px(-border))
+                        .bottom(px(-border))
+                        .left(px(guide_x(level) - border))
+                        .w(px(1.0))
+                        .bg(if active == Some(level) {
+                            palette.fg_subtle
+                        } else {
+                            palette.border
+                        })
+                })
+                .collect::<Vec<_>>()
+        });
+
         h_flex()
             .id(self.id)
             .group(group.clone())
+            .relative()
+            .children(guides.into_iter().flatten())
             .h(px(TREE_ROW_HEIGHT))
             .items_center()
             .gap_1()
@@ -244,7 +285,16 @@ impl RenderOnce for TreeRow {
 
 #[cfg(test)]
 mod tests {
-    use super::{TREE_ROW_INDENT, TREE_ROW_PADDING_LEFT, indent};
+    use super::{TREE_ROW_ICON_WIDTH, TREE_ROW_INDENT, TREE_ROW_PADDING_LEFT, guide_x, indent};
+
+    #[test]
+    fn a_guide_sits_under_the_chevron_of_its_level() {
+        assert_eq!(
+            guide_x(0),
+            TREE_ROW_PADDING_LEFT + (TREE_ROW_ICON_WIDTH / 2.0).floor()
+        );
+        assert_eq!(guide_x(2) - guide_x(1), TREE_ROW_INDENT);
+    }
 
     #[test]
     fn the_root_level_has_only_the_base_padding() {

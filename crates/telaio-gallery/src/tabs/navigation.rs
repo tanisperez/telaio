@@ -27,6 +27,10 @@ impl Gallery {
             .child(section("Document tabs", self.render_document_tabs(cx)))
             .child(section("Tree row", self.render_tree_rows(None, cx)))
             .child(section(
+                "Tree row with indent guides, as a file tree",
+                self.render_guided_tree_rows(cx),
+            ))
+            .child(section(
                 "Tree row, neutral selection (unfocused, focused)",
                 h_flex()
                     .gap_4()
@@ -262,6 +266,54 @@ impl Gallery {
             .w(px(320.0))
             .p_2()
             .gap_px()
+            .border_1()
+            .border_color(palette.border)
+            .rounded(px(RADIUS_LG))
+            .bg(palette.surface)
+            .children(rows)
+    }
+
+    /// Tree rows with indent guides and the neutral, focused selection, as ted's explorer: the
+    /// guide of the folder that holds the selected row stands out.
+    pub(crate) fn render_guided_tree_rows(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = cx.palette();
+        let visible = visible_nodes(&self.tree);
+        // The folder of the selected row: its depth, and the rows inside it.
+        let parent = self.tree_selected.and_then(|selected| {
+            let depth = self.tree[selected].depth.checked_sub(1)?;
+            let start = (0..selected).rev().find(|i| self.tree[*i].depth == depth)?;
+            let end = (start + 1..self.tree.len())
+                .find(|i| self.tree[*i].depth <= depth)
+                .unwrap_or(self.tree.len());
+            Some((depth, start + 1..end))
+        });
+        let rows = visible.into_iter().map(|index| {
+            let node = &self.tree[index];
+            let active = parent
+                .as_ref()
+                .filter(|(_, inside)| inside.contains(&index))
+                .map(|(depth, _)| *depth);
+            let mut row = TreeRow::new(("gallery-guided-tree-row", index), node.label)
+                .depth(node.depth)
+                .selected(self.tree_selected == Some(index))
+                .neutral_selection(true)
+                .indent_guides(active);
+            if node.folder {
+                row = row.folder(node.expanded);
+            }
+            row.on_click(Self::click(cx, move |this, _, cx| {
+                let node = &mut this.tree[index];
+                if node.folder {
+                    node.expanded = !node.expanded;
+                } else {
+                    this.tree_selected = Some(index);
+                }
+                cx.notify();
+            }))
+        });
+        v_flex()
+            .w(px(320.0))
+            .p_2()
             .border_1()
             .border_color(palette.border)
             .rounded(px(RADIUS_LG))

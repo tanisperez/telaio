@@ -75,7 +75,8 @@ Postino as the reference implementation.
   (`menu_choice_item`, `menu_described_item`, `menu_toggle_item`, `menu_shortcut_item`),
   the standard context menu of document tabs (`tab_close_items` with `CloseScope` and
   `close_targets`, `path_items`, `open_unsaved_dialog`),
-  the right-click menus (`MenuEntries`, below), `EmptyState`, `TreeRow`, `switch_halo`, `checkbox_halo`,
+  the right-click menus (`MenuEntries`, below), `EmptyState`, `TreeRow` (with optional
+  indent guides for a file tree), `switch_halo`, `checkbox_halo`,
   `radio_halo`, `labelled_checkbox`, `labelled_radio` and the keyboard shortcuts cheat sheet
   (`open_shortcuts_dialog`, with the app's own `ShortcutGroup` list).
 - **Strings**: the components' own labels (Close, Cancel, Light, ...) are in
