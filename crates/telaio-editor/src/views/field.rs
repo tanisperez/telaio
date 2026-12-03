@@ -1,6 +1,7 @@
 //! [`Field`]: the text field of the find bar, Go to line and Find in files, from the 0.5.0
-//! search design. A `raised` box with a 1 px border, an optional leading icon, the input in mono
-//! and optional elements inside on the right (a counter, toggles). It follows telaio-ui's
+//! search design. A `raised` box with a 1 px border, an optional leading icon, the input and
+//! optional elements inside on the right (a counter, toggles). The text typed is in mono, as code;
+//! the placeholder, while the field is empty, is in the UI font, as every other control. It follows telaio-ui's
 //! "Contrast" inputs (`HoverInput`): `border_strong` at rest, `border_hover` under the pointer,
 //! `accent` with the focus halo when focused, `danger` with the error halo when invalid.
 //!
@@ -68,7 +69,11 @@ impl RenderOnce for Field {
         let palette = cx.palette();
         let focused = self.state.read(cx).focus_handle(cx).is_focused(window);
         let line_height = px(input_line_height(LINE_HEIGHT, window.scale_factor()));
-        let mono = cx.theme().mono_font_family.clone();
+        // The placeholder shows while the field is empty: in the UI font, as the other controls.
+        let font = match self.state.read(cx).value().is_empty() {
+            true => cx.theme().font_family.clone(),
+            false => cx.theme().mono_font_family.clone(),
+        };
         let border_hover = palette.border_hover;
         h_flex()
             .id(("field", self.state.entity_id()))
@@ -111,7 +116,7 @@ impl RenderOnce for Field {
                         .context_menu(no_input_menu())
                         .px_0()
                         .py_0()
-                        .font_family(mono)
+                        .font_family(font)
                         .text_size(px(self.text_size))
                         .line_height(line_height),
                 ),
