@@ -13,7 +13,10 @@ use gpui_kit::*;
 use super::NeutralButtonExt;
 use super::buttons::DISABLED_OPACITY;
 use crate::PaletteExt;
-use crate::metrics::ICON_BUTTON_LG;
+use crate::metrics::{ICON_BUTTON_LG, ICON_BUTTON_SM};
+
+/// The share of a `Size::Size` button that gpui-kit gives to its icon.
+const ICON_SCALE: f32 = 0.75;
 
 /// An icon-only button without a border, a 24 or 28 px square.
 #[derive(IntoElement)]
@@ -22,6 +25,7 @@ pub struct IconButton {
     icon: Icon,
     large: bool,
     box_size: Option<f32>,
+    icon_size: Option<f32>,
     disabled: bool,
     tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
@@ -38,6 +42,7 @@ impl IconButton {
             icon: icon.into(),
             large: false,
             box_size: None,
+            icon_size: None,
             disabled: false,
             tooltip: None,
             on_click: None,
@@ -54,6 +59,14 @@ impl IconButton {
     /// background.
     pub fn box_size(mut self, size: f32) -> Self {
         self.box_size = Some(size);
+        self
+    }
+
+    /// Draws the icon `size` px wide instead of the size's own (14 px small, 21 px large), for a
+    /// header whose icons are bigger than the toolbar's (ted #134). Combine it with
+    /// [`Self::box_size`] for the square around it.
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = Some(size);
         self
     }
 
@@ -85,7 +98,11 @@ impl IconButton {
     /// `IconButton`).
     pub(crate) fn into_button(self, cx: &App) -> Button {
         let palette = cx.palette();
-        let size = if self.large {
+        let size = if let Some(icon) = self.icon_size {
+            // gpui-kit draws the icon of a `Size::Size` button at three quarters of it; the box
+            // goes back to the button's own size just below.
+            gpui_kit::component::Size::Size(px(icon / ICON_SCALE))
+        } else if self.large {
             gpui_kit::component::Size::Size(px(ICON_BUTTON_LG))
         } else {
             gpui_kit::component::Size::Small
@@ -101,6 +118,13 @@ impl IconButton {
             .when(self.disabled, |button| button.opacity(DISABLED_OPACITY));
         if let Some(size) = self.box_size {
             button = button.size(px(size));
+        } else if self.icon_size.is_some() {
+            let side = if self.large {
+                ICON_BUTTON_LG
+            } else {
+                ICON_BUTTON_SM
+            };
+            button = button.size(px(side));
         }
         if let Some(tooltip) = self.tooltip {
             button = button.tooltip(tooltip);

@@ -50,6 +50,7 @@ pub struct TreeRow {
     selected: bool,
     neutral: Option<bool>,
     strikethrough: bool,
+    label_color: Option<Hsla>,
     guides: Option<Option<usize>>,
     leading: Option<AnyElement>,
     trailing: Option<AnyElement>,
@@ -69,6 +70,7 @@ impl TreeRow {
             selected: false,
             neutral: None,
             strikethrough: false,
+            label_color: None,
             guides: None,
             leading: None,
             trailing: None,
@@ -115,6 +117,14 @@ impl TreeRow {
     /// list of changes).
     pub fn strikethrough(mut self, strikethrough: bool) -> Self {
         self.strikethrough = strikethrough;
+        self
+    }
+
+    /// Paints the label in `color` instead of `fg`, as an entry Git ignores in a file tree (ted
+    /// #135). A selection in the accent colors still paints it in `accent_text`; a neutral one
+    /// keeps `color`.
+    pub fn label_color(mut self, color: Hsla) -> Self {
+        self.label_color = Some(color);
         self
     }
 
@@ -184,7 +194,7 @@ impl RenderOnce for TreeRow {
         } else if self.strikethrough {
             palette.fg_muted
         } else {
-            palette.fg
+            self.label_color.unwrap_or(palette.fg)
         };
 
         // The selection covers the guides, as an opaque highlight would: a line through its

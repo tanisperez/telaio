@@ -298,6 +298,10 @@ impl Gallery {
                 .selected(self.tree_selected == Some(index))
                 .neutral_selection(true)
                 .indent_guides(active);
+            // The last row as an entry Git ignores, in ted's muted orange.
+            if node.label == "health check" {
+                row = row.label_color(gpui_kit::hsla(29.0 / 360.0, 0.46, 0.60, 1.0));
+            }
             if node.folder {
                 row = row.folder(node.expanded);
             }

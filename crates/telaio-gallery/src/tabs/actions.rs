@@ -165,6 +165,13 @@ impl Gallery {
                     .tooltip("Box 36")
                     .on_click(click(cx, "Box 36 icon button clicked")),
             )
+            .child(
+                IconButton::new("ib-icon-16", IconName::RefreshCw)
+                    .icon_size(16.0)
+                    .box_size(26.0)
+                    .tooltip("16 px icon in a 26 px box")
+                    .on_click(click(cx, "16 px icon button clicked")),
+            )
             .child(IconButton::new("ib-off", IconName::Delete).disabled(true))
             .child(
                 IconButton::new("ib-off-large", IconName::Close)
