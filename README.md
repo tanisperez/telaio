@@ -76,7 +76,7 @@ Postino as the reference implementation.
   the standard context menu of document tabs (`tab_close_items` with `CloseScope` and
   `close_targets`, `path_items`, `open_unsaved_dialog`),
   the right-click menus (`MenuEntries`, below), `EmptyState`, `TreeRow` (with optional
-  indent guides for a file tree), `switch_halo`, `checkbox_halo`,
+  indent guides and a label color for a file tree), `switch_halo`, `checkbox_halo`,
   `radio_halo`, `labelled_checkbox`, `labelled_radio` and the keyboard shortcuts cheat sheet
   (`open_shortcuts_dialog`, with the app's own `ShortcutGroup` list).
 - **Strings**: the components' own labels (Close, Cancel, Light, ...) are in
@@ -236,7 +236,8 @@ let body = cx.new(|cx| {
 ```
 
 - **Extras per editor**: `EditorDisplay` turns the line numbers, the current line, the minimap,
-  soft wrap by default, folding, the find bar and Go to line on or off. The app sets the default
+  soft wrap by default, folding, the find bar and Go to line on or off, and marks the occurrences
+  of the selected word in an `OccurrenceColor` (`EditorView::occurrence_count` gives their count). The app sets the default
   of every editor with `cx.set_global` and gives one editor its own with `set_display`.
 - **Menu**: `set_context_menu` gets the standard entries and the editor's `EditState` and returns
   the whole menu; `line_entries` adds Duplicate line and Delete line.
@@ -321,12 +322,12 @@ repository, all at the same tag:
 
 ```toml
 [workspace.dependencies]
-telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.35.0" }
-telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.35.0" }
-telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.35.0" }
-telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.35.0" }
-telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.35.0" }
-telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.35.0", features = ["javascript"] }
+telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
+telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
+telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
+telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
+telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
+telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0", features = ["javascript"] }
 ```
 
 telaio pins `gpui-kit` to the exact version the apps use, and its other dependencies use the same
