@@ -206,6 +206,17 @@ impl EditorsDemo {
             view.set_context_menu(|entries, edit, _, _| {
                 entries.section(telaio_editor::line_entries(edit))
             });
+            // Double click a word: its other occurrences show in indigo, as in ted.
+            view.set_display(
+                EditorDisplay {
+                    occurrences: Some(telaio_editor::OccurrenceColor {
+                        light: 0x4f46e5,
+                        dark: 0x818cf8,
+                    }),
+                    ..EditorDisplay::default()
+                },
+                cx,
+            );
             // Autocompletion of a few globals, while typing a name or on Ctrl+Space.
             view.set_completion(script_completions, |typed| {
                 typed.chars().all(|ch| ch.is_alphanumeric() || ch == '_')

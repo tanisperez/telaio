@@ -18,6 +18,7 @@ pub mod views;
 
 pub use state::editor::EditorState;
 pub use state::gutter;
+pub use state::occurrences::OccurrenceColor;
 pub use syntax_colors::SyntaxColors;
 pub use telaio_syntax::Language;
 pub use views::completion::{

@@ -7,6 +7,7 @@ pub mod goto;
 pub mod guides;
 pub mod gutter;
 pub mod minimap;
+pub mod occurrences;
 pub mod syntax;
 pub mod tags;
 pub mod wrap;

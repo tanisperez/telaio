@@ -25,7 +25,7 @@ use rust_i18n::t;
 use std::ops::Range;
 use std::rc::Rc;
 
-use telaio_text::{EditKind, Position, Selection};
+use telaio_text::{EditKind, Position, SearchQuery, Selection};
 
 use super::completion::{CompletionMenu, CompletionProvider, CompletionTrigger, ShowCompletion};
 use crate::metrics::{
@@ -35,7 +35,7 @@ use crate::state::editor::{
     EditorState, Movement, PADDING_TOP, Viewport, column_for_expanded, expand_tabs, expanded_index,
     next_occurrence,
 };
-use crate::state::find::Find;
+use crate::state::find::{Find, STEP};
 use crate::state::fold::{MAX_CLOSER_LEN, markdown_blocks};
 use crate::state::guides::{GUIDE_LOOKAROUND, guides, line_indent};
 use crate::state::gutter::MarkKind;
@@ -43,6 +43,7 @@ use crate::state::minimap::{
     EditorMeasures, LINE_HEIGHT as MINIMAP_LINE, MAX_COLUMNS as MINIMAP_COLUMNS, MinimapLayout,
     line_blocks,
 };
+use crate::state::occurrences::{OccurrenceColor, Occurrences};
 use crate::state::syntax::{ParseRequest, decorated_runs};
 use crate::state::tags::tag_pair;
 use crate::state::wrap::wraps_by_default;
@@ -215,6 +216,10 @@ const MINIMAP_MAX_RANGE: usize = 256 * 1024;
 /// which also gets a 1 px `warning` outline so it is not lost when jumping with F3 (telaio#62).
 const MATCH_ALPHA: f32 = 0.14;
 const CURRENT_MATCH_ALPHA: f32 = 0.35;
+/// Alpha of the occurrences' color behind each occurrence of the selected word, in the dark and
+/// light modes (ted #133). Their border and marks take the color itself.
+const OCCURRENCE_ALPHA_DARK: f32 = 0.35;
+const OCCURRENCE_ALPHA_LIGHT: f32 = 0.24;
 /// Corner radius of a find match's fill and outline.
 const MATCH_RADIUS: f32 = 3.0;
 
@@ -361,6 +366,9 @@ pub struct EditorDisplay {
     pub indent_guides: bool,
     /// The column of the right margin line, 0 for none (ted #116).
     pub ruler: usize,
+    /// When a whole word is selected, marks its other occurrences in this color, in the text,
+    /// the minimap and the scrollbar track (ted #133). `None`: off.
+    pub occurrences: Option<OccurrenceColor>,
 }
 
 impl Default for EditorDisplay {
@@ -375,6 +383,7 @@ impl Default for EditorDisplay {
             goto_line: true,
             indent_guides: true,
             ruler: 0,
+            occurrences: None,
         }
     }
 }
@@ -418,6 +427,8 @@ pub struct EditorView {
     line_height: Pixels,
     /// The find bar's query and matches (`views/find.rs`).
     pub(crate) find: Find,
+    /// The occurrences of the selected word (ted #133).
+    occurrences: Occurrences,
     /// Whether the find bar shows.
     pub(crate) find_open: bool,
     /// The find bar's field, made the first time it opens.
@@ -560,6 +571,7 @@ impl EditorView {
             completion_provider: None,
             completion: None,
             tag_cache: None,
+            occurrences: Occurrences::default(),
             cursor_anchor: None,
             menu_offset: None,
             state,
@@ -770,6 +782,48 @@ impl EditorView {
 
     /// Finds the Markdown blocks of the text in the background when it changed. A change meanwhile
     /// is picked up by the next frame.
+    /// How many occurrences the selected word has, once they are counted, and whether there are
+    /// more (the count stopped at its cap). `None` with no word selected or while counting.
+    pub fn occurrence_count(&self) -> Option<(usize, bool)> {
+        self.occurrences.count()
+    }
+
+    /// Searches the whole text for the occurrences of `generation` in the background, in steps,
+    /// until the cap; each step is dropped once another word is selected.
+    fn search_occurrences(&mut self, generation: u64, query: SearchQuery, cx: &mut Context<Self>) {
+        let rope = self.state.buffer.rope().clone();
+        cx.spawn(async move |this, cx| {
+            let len = rope.len();
+            let mut offset = 0;
+            loop {
+                let end = (offset + STEP).min(len);
+                let (step_query, step_rope) = (query.clone(), rope.clone());
+                let (matches, next) = cx
+                    .background_spawn(async move {
+                        let mut matches = Vec::new();
+                        step_query.find_in(&step_rope, offset..end, |found| {
+                            matches.push(found);
+                            matches.len() <= crate::state::occurrences::MAX_KEPT
+                        });
+                        let next = matches.last().map_or(end, |last| last.end.max(end));
+                        (matches, next)
+                    })
+                    .await;
+                let done = next >= len;
+                let go_on = this.update(cx, |editor, cx| {
+                    let go_on = editor.occurrences.add(generation, matches, done);
+                    cx.notify();
+                    go_on
+                });
+                if !matches!(go_on, Ok(true)) || done {
+                    break;
+                }
+                offset = next;
+            }
+        })
+        .detach();
+    }
+
     fn find_markdown_blocks(&mut self, cx: &mut Context<Self>) {
         let state = &self.state;
         let version = state.buffer.version();
@@ -1464,11 +1518,25 @@ pub struct EditorLayout {
     /// The marks of the find bar's matches on the scrollbar track, and of the selected one.
     match_marks: Vec<Bounds<Pixels>>,
     current_mark: Option<Bounds<Pixels>>,
+    /// The occurrences of the selected word, when the display marks them.
+    occurrences: Option<Occurrence>,
     /// The whole element: the mouse acts on the editor only while this is hovered, so a modal
     /// or a menu drawn over it keeps its clicks and wheel.
     hitbox: Hitbox,
     text_hitbox: Hitbox,
     gutter_hitbox: Hitbox,
+}
+
+/// The occurrences of the selected word to paint (ted #133).
+struct Occurrence {
+    color: Hsla,
+    /// Of the fill behind each one.
+    alpha: f32,
+    /// On the visible lines, the selection apart: it keeps its own fill and gets the border.
+    rects: Vec<Bounds<Pixels>>,
+    selected: Vec<Bounds<Pixels>>,
+    /// On the scrollbar track.
+    marks: Vec<Bounds<Pixels>>,
 }
 
 /// A chevron in the gutter: down on a block that can fold, right on a folded one.
@@ -1602,6 +1670,8 @@ impl Element for EditorElement {
         };
         let focused = self.editor.read(cx).focus_handle.is_focused(window);
         let colors = SyntaxColors::new(&cx.theme().highlight_theme, &cx.palette());
+        let dark = cx.theme().is_dark();
+        let occurrence_color = display.occurrences.map(|color| color.for_mode(dark));
 
         self.editor.update(cx, |editor, cx| {
             editor.state.sync_folds();
@@ -1614,6 +1684,20 @@ impl Element for EditorElement {
             // The text changed under an open find bar: count its matches again.
             if editor.find_open && editor.find.version != editor.state.buffer.version() {
                 editor.search(cx);
+            }
+            // The occurrences of the selected word, searched again when the word changes. Not
+            // with the find bar open, whose matches win, nor with several cursors.
+            if occurrence_color.is_some() && !editor.find_open && editor.state.others.is_empty() {
+                let state = &editor.state;
+                if let Some((generation, query)) = editor.occurrences.sync(
+                    state.buffer.rope(),
+                    state.buffer.version(),
+                    state.selection().range(),
+                ) {
+                    editor.search_occurrences(generation, query, cx);
+                }
+            } else if editor.occurrences.query.is_some() {
+                editor.occurrences.reset();
             }
             let state = &mut editor.state;
             state.set_viewport(viewport);
@@ -1887,6 +1971,40 @@ impl Element for EditorElement {
                 }
             }
 
+            // The visible occurrences of the selected word, searched in the painted part of each
+            // line as the find bar's matches. The selection itself gets only the border.
+            let mut occurrence_rects = Vec::new();
+            let mut occurrence_selected = Vec::new();
+            if let Some(query) = editor
+                .occurrences
+                .query
+                .as_ref()
+                .filter(|_| occurrence_color.is_some())
+            {
+                let mut spans: Vec<(usize, usize, usize)> = Vec::new();
+                for row in &painted {
+                    match spans.last_mut() {
+                        Some((line, _, end)) if *line == row.line => *end = row.end_column,
+                        _ => spans.push((row.line, row.start_column, row.end_column)),
+                    }
+                }
+                for (line, start, end) in spans {
+                    let line_start = state.buffer.line_to_byte(line);
+                    query.find_in(
+                        state.buffer.rope(),
+                        line_start + start..line_start + end,
+                        |found| {
+                            if found == selected {
+                                occurrence_selected.extend(rects(found));
+                            } else {
+                                occurrence_rects.extend(rects(found));
+                            }
+                            true
+                        },
+                    );
+                }
+            }
+
             // A number on the first row of each line.
             let numbers = painted
                 .iter()
@@ -2059,6 +2177,23 @@ impl Element for EditorElement {
                                 color.opacity(MINIMAP_ALPHA),
                             ));
                         }
+                        // A line with an occurrence of the selected word: a band across the
+                        // whole minimap, over its text.
+                        if let Some(color) = occurrence_color
+                            && editor.occurrences.query.is_some()
+                            && editor.occurrences.any_in(
+                                state.buffer.line_to_byte(line)
+                                    ..state.buffer.line_to_byte(line + 1),
+                            )
+                        {
+                            blocks.push((
+                                Bounds::new(
+                                    point(area.left(), area.top() + px(top)),
+                                    size(area.size.width, px(MINIMAP_LINE as f32)),
+                                ),
+                                color,
+                            ));
+                        }
                     }
                 }
                 let slider = Bounds::new(
@@ -2107,6 +2242,31 @@ impl Element for EditorElement {
                         buffer.byte_to_line(selected.start) * rows / lines.max(1),
                     ));
                 }
+            }
+            // The occurrences on the scrollbar track, as the find bar's matches.
+            let mut occurrence_marks = Vec::new();
+            if occurrence_color.is_some() && editor.occurrences.query.is_some() {
+                let track = Bounds::from_corners(
+                    point(bounds.right() - px(EDITOR_SCROLLBAR_WIDTH), bounds.top()),
+                    bounds.bottom_right(),
+                );
+                let rows = (f32::from(track.size.height) / MATCH_MARK_HEIGHT).max(1.0) as usize;
+                let buffer = &editor.state.buffer;
+                let lines = buffer.line_count();
+                occurrence_marks = editor
+                    .occurrences
+                    .marks(rows, lines, |offset| buffer.byte_to_line(offset))
+                    .iter()
+                    .map(|row| {
+                        Bounds::new(
+                            point(
+                                track.left() + px(2.0),
+                                track.top() + px(*row as f32 * MATCH_MARK_HEIGHT),
+                            ),
+                            size(track.size.width - px(4.0), px(MATCH_MARK_HEIGHT)),
+                        )
+                    })
+                    .collect();
             }
             let state = &mut editor.state;
 
@@ -2246,6 +2406,17 @@ impl Element for EditorElement {
                 current_match: current_rects,
                 match_marks,
                 current_mark,
+                occurrences: occurrence_color.map(|color| Occurrence {
+                    color,
+                    alpha: if dark {
+                        OCCURRENCE_ALPHA_DARK
+                    } else {
+                        OCCURRENCE_ALPHA_LIGHT
+                    },
+                    rects: occurrence_rects,
+                    selected: occurrence_selected,
+                    marks: occurrence_marks,
+                }),
                 hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
                 text_hitbox: window.insert_hitbox(text, HitboxBehavior::Normal),
                 gutter_hitbox: window.insert_hitbox(gutter, HitboxBehavior::Normal),
@@ -2307,8 +2478,28 @@ impl Element for EditorElement {
                             .corner_radii(px(MATCH_RADIUS)),
                     );
                 }
+                if let Some(occurrence) = &layout.occurrences {
+                    for rect in &occurrence.rects {
+                        window.paint_quad(
+                            fill(*rect, occurrence.color.opacity(occurrence.alpha))
+                                .corner_radii(px(MATCH_RADIUS))
+                                .border_widths(px(1.0))
+                                .border_color(occurrence.color),
+                        );
+                    }
+                }
                 for rect in &layout.selection {
                     window.paint_quad(fill(*rect, palette.accent_subtle));
+                }
+                if let Some(occurrence) = &layout.occurrences {
+                    for rect in &occurrence.selected {
+                        window.paint_quad(
+                            fill(*rect, transparent_black())
+                                .corner_radii(px(MATCH_RADIUS))
+                                .border_widths(px(1.0))
+                                .border_color(occurrence.color),
+                        );
+                    }
                 }
                 for rect in &layout.current_match {
                     window.paint_quad(
@@ -2419,6 +2610,11 @@ impl Element for EditorElement {
                 scrollbar.thumb.bottom_right() - point(px(2.0), px(2.0)),
             );
             window.paint_quad(fill(thumb, palette.border_strong).corner_radii(px(3.0)));
+        }
+        if let Some(occurrence) = &layout.occurrences {
+            for mark in &occurrence.marks {
+                window.paint_quad(fill(*mark, occurrence.color).corner_radii(px(1.0)));
+            }
         }
         for mark in &layout.match_marks {
             window.paint_quad(fill(*mark, palette.warning).corner_radii(px(1.0)));

@@ -121,7 +121,7 @@ impl TreeRow {
     }
 
     /// Paints the label in `color` instead of `fg`, as an entry Git ignores in a file tree (ted
-    /// #135). A selection in the accent colors still paints it in `accent_text`; a neutral one
+    /// #135, in `fg_muted`). A selection in the accent colors still paints it in `accent_text`; a neutral one
     /// keeps `color`.
     pub fn label_color(mut self, color: Hsla) -> Self {
         self.label_color = Some(color);
