@@ -101,6 +101,7 @@ fn main() {
 
                 cx.new(|cx| Root::new(view, window, cx))
             });
+            let opened = opened.await;
             #[allow(clippy::expect_used)]
             opened.expect("failed to open the gallery window");
         })

@@ -1472,14 +1472,6 @@ pub struct EditorElement {
     editor: Entity<EditorView>,
 }
 
-impl IntoElement for EditorElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 /// What prepaint measured and shaped for paint.
 pub struct EditorLayout {
     gutter: Bounds<Pixels>,

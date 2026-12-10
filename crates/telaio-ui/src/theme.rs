@@ -22,6 +22,14 @@ const GENERAL_RADIUS: u64 = 8;
 /// Large-element radius (dialogs, notifications), matching the design's modal radius
 /// ([`crate::metrics::RADIUS_MODAL`]).
 const LARGE_RADIUS: u64 = 10;
+/// Corner radius of the window on Linux, where the app draws its own frame and the compositor
+/// rounds nothing. 10 px is KDE's Breeze radius on Wayland (`Frame_FrameRadius` 5 times
+/// `smallSpacing` 2), so the window matches the others. Elsewhere the system rounds the window
+/// (Windows) or the app's frame is not client drawn (macOS), so it stays 0.
+#[cfg(target_os = "linux")]
+const WINDOW_RADIUS: u64 = 10;
+#[cfg(not(target_os = "linux"))]
+const WINDOW_RADIUS: u64 = 0;
 
 /// The UI and monospace fonts of a theme family.
 #[derive(Debug, Clone, PartialEq)]
@@ -136,6 +144,7 @@ impl ThemeFamily {
             "mono_font.size": self.fonts.mono_size,
             "radius": GENERAL_RADIUS,
             "radius.lg": LARGE_RADIUS,
+            "window.radius": WINDOW_RADIUS,
             "colors": colors,
             "highlight": highlight,
         })
@@ -258,6 +267,16 @@ mod tests {
         assert_eq!(json["themes"][0]["mono_font.family"], "Geist Mono");
         assert_eq!(json["themes"][0]["font.size"], 13.0);
         assert_eq!(json["themes"][0]["mono_font.size"], 12.5);
+    }
+
+    #[test]
+    fn family_json_rounds_the_window_only_on_linux() {
+        let family = ThemeFamily::new("Postino");
+        let json = family.to_json();
+
+        let expected = if cfg!(target_os = "linux") { 10 } else { 0 };
+        assert_eq!(json["themes"][0]["window.radius"], expected);
+        assert_eq!(json["themes"][1]["window.radius"], expected);
     }
 
     #[test]

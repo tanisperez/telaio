@@ -15,6 +15,7 @@
 //!             telaio_app::window::follow_system_appearance(window, |cx| ...);
 //!             cx.new(|cx| Root::new(view, window, cx))
 //!         })
+//!         .await
 //!     })
 //!     .detach();
 //! });
@@ -25,6 +26,29 @@ use gpui_kit::component::theme::Theme;
 use gpui_kit::*;
 
 use crate::AppIdentity;
+
+/// Width of the frame border gpui-kit draws around a client decorated window (`BORDER_SIZE` in
+/// its `window_border.rs`, private there).
+const FRAME_BORDER: f32 = 1.0;
+
+/// The corner radii for what paints a background in a corner of the window: the window's own
+/// radii (telaio's theme rounds it on Linux) less the frame border, so the content is concentric
+/// with the border's inner edge. With the window's radii as they are, the content's curve sits
+/// a fraction of a pixel inside that edge, and the desktop shows through the gap: the border
+/// seems to fade along the curve. Zero where the window is square.
+pub fn content_corner_radii(window: &Window, cx: &App) -> Corners<Pixels> {
+    inside_border(gpui_kit::component::window_corner_radii(window, cx))
+}
+
+fn inside_border(radii: Corners<Pixels>) -> Corners<Pixels> {
+    let inner = |radius: Pixels| (radius - px(FRAME_BORDER)).max(px(0.0));
+    Corners {
+        top_left: inner(radii.top_left),
+        top_right: inner(radii.top_right),
+        bottom_right: inner(radii.bottom_right),
+        bottom_left: inner(radii.bottom_left),
+    }
+}
 
 /// The window size used when the OS reports no display at the time the window opens.
 const FALLBACK_SIZE: (f32, f32) = (1280.0, 760.0);
@@ -128,6 +152,22 @@ pub fn follow_system_appearance(
 #[cfg(test)]
 mod tests {
     use super::WindowSizes;
+    use gpui_kit::{Corners, px};
+
+    #[test]
+    fn content_corners_sit_inside_the_frame_border() {
+        let radii = Corners {
+            top_left: px(10.0),
+            top_right: px(10.0),
+            bottom_right: px(0.0),
+            bottom_left: px(0.5),
+        };
+        let inner = super::inside_border(radii);
+        assert_eq!(inner.top_left, px(9.0));
+        assert_eq!(inner.top_right, px(9.0));
+        assert_eq!(inner.bottom_right, px(0.0));
+        assert_eq!(inner.bottom_left, px(0.0));
+    }
     use pretty_assertions::assert_eq;
 
     #[test]

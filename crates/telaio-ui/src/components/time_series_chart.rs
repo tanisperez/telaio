@@ -669,11 +669,7 @@ struct ReferencePaint {
 
 /// A stroked path through `points`, dashed when `dash` is `(dash, gap)`. `None` for fewer than
 /// two points, or when the path cannot be built.
-fn stroke_path(
-    points: &[Point<Pixels>],
-    width: f32,
-    dash: Option<(f32, f32)>,
-) -> Option<Path<Pixels>> {
+fn stroke_path(points: &[Point<Pixels>], width: f32, dash: Option<(f32, f32)>) -> Option<Path> {
     let (first, rest) = points.split_first()?;
     if rest.is_empty() {
         return None;
@@ -691,7 +687,7 @@ fn stroke_path(
 
 /// A filled path through `points` and down to the `baseline` y. `None` for fewer than two
 /// points, or when the path cannot be built.
-fn area_path(points: &[Point<Pixels>], baseline: Pixels) -> Option<Path<Pixels>> {
+fn area_path(points: &[Point<Pixels>], baseline: Pixels) -> Option<Path> {
     let (first, rest) = points.split_first()?;
     let last = points.last()?;
     if rest.is_empty() {

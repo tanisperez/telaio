@@ -15,7 +15,7 @@ rust-i18n = { workspace = true }
 
 [dev-dependencies]
 # Only for `TestAppContext` and `#[gpui::test]`: the same gpui-pre gpui-kit pins.
-gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
+gpui = { package = "gpui-pre", version = "=0.3.16", features = ["test-support"] }
 pretty_assertions = { workspace = true }
 
 [lints]

@@ -140,7 +140,7 @@ impl SyntaxTree {
         );
         let mut found = Vec::new();
         while let Some((m, index)) = captures.next() {
-            let capture = m.captures[*index];
+            let capture = m.captures()[*index];
             if let Some(highlight) = grammar.classes[capture.index as usize] {
                 found.push((capture.node.byte_range(), m.pattern_index, highlight));
             }

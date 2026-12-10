@@ -701,16 +701,25 @@ impl Render for Gallery {
             .child(self.render_tab(tab, cx));
         let scroll_handle = &self.scroll_handles[tab.index()];
 
+        // The window's corners on Linux, inside the frame's border.
+        let radii = telaio_app::window::content_corner_radii(window, cx);
         v_flex()
             .size_full()
             .bg(background)
+            .rounded_tl(radii.top_left)
+            .rounded_tr(radii.top_right)
+            .rounded_br(radii.bottom_right)
+            .rounded_bl(radii.bottom_left)
             .track_focus(&self.focus_handle)
             .child(
-                TitleBar::new().child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("telaio gallery"),
-                ),
+                TitleBar::new()
+                    .rounded_tl(radii.top_left)
+                    .rounded_tr(radii.top_right)
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("telaio gallery"),
+                    ),
             )
             .child(self.render_toolbar(cx))
             .child(

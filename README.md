@@ -3,7 +3,7 @@
 [![Latest release](https://img.shields.io/github/v/release/tanisperez/telaio)](https://github.com/tanisperez/telaio/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/tanisperez/telaio/ci.yml?branch=main&label=CI)](https://github.com/tanisperez/telaio/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/tanisperez/telaio)](LICENSE)
-[![gpui-kit](https://img.shields.io/badge/gpui--kit-0.10.0-blue)](https://crates.io/crates/gpui-kit/0.10.0)
+[![gpui-kit](https://img.shields.io/badge/gpui--kit-0.13.0-blue)](https://crates.io/crates/gpui-kit/0.13.0)
 [![Rust](https://img.shields.io/badge/rust-stable%20%C2%B7%20edition%202024-orange)](rust-toolchain.toml)
 
 telaio (Italian word for a frame, a chassis or a loom) is a rapid application development kit
@@ -42,7 +42,11 @@ Postino as the reference implementation.
   `Tone`. Components read it with `cx.palette()`.
 - **Theme**: `ThemeFamily` builds the gpui-kit theme JSON from the tokens and the fonts;
   `telaio_ui::install` loads it at startup and `telaio_ui::apply` swaps it live.
-  `ThemeChoice::apply` sets the mode.
+  `ThemeChoice::apply` sets the mode. On Linux the theme rounds the window's four corners
+  (`window.radius`, 10 px, KDE's Breeze radius on Wayland), except where it is maximized or
+  tiled: an element with a background that touches a corner rounds it with
+  `telaio_app::window::content_corner_radii`, the window's radius less the frame border, so it
+  stays concentric with the border.
 - **Syntax colors**: the code editors' colors come from the app, never from telaio. A
   `SyntaxTheme` per mode maps tree-sitter captures (`keyword`, `comment`, `string`, `tag`, ...)
   to a `SyntaxStyle` (color, optional italic), set with `ThemeFamily::syntax(light, dark)`.
@@ -322,12 +326,12 @@ repository, all at the same tag:
 
 ```toml
 [workspace.dependencies]
-telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
-telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
-telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
-telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
-telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0" }
-telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.36.0", features = ["javascript"] }
+telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
+telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
+telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
+telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
+telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
+telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0", features = ["javascript"] }
 ```
 
 telaio pins `gpui-kit` to the exact version the apps use, and its other dependencies use the same
