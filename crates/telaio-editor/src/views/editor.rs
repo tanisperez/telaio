@@ -459,6 +459,8 @@ pub struct EditorView {
     notified_version: u64,
     /// The app's styles over ranges of the text ([`Self::set_decorations`]), sorted.
     decorations: Vec<Decoration>,
+    /// The app's backgrounds of whole lines ([`Self::set_line_backgrounds`]), sorted.
+    line_backgrounds: Vec<(Range<usize>, Hsla)>,
     /// What the pointer shows a tooltip for ([`Self::set_hover`]).
     hover_provider: Option<HoverProvider>,
     /// The tooltip on screen: the range it explains, its text and where it shows.
@@ -566,6 +568,7 @@ impl EditorView {
         Self {
             notified_version,
             decorations: Vec::new(),
+            line_backgrounds: Vec::new(),
             hover_provider: None,
             hover: None,
             completion_provider: None,
@@ -699,6 +702,22 @@ impl EditorView {
         decorations.sort_by_key(|decoration| decoration.range.start);
         if self.decorations != decorations {
             self.decorations = decorations;
+            cx.notify();
+        }
+    }
+
+    /// Paints the lines of each range (0 based, end excluded) with its color, across the whole
+    /// width of the text, under the current line and the selection: a diff's added and removed
+    /// lines (ted's comparer). The ranges must not overlap. As decorations, the app sets them
+    /// again when the text changes.
+    pub fn set_line_backgrounds(
+        &mut self,
+        mut backgrounds: Vec<(Range<usize>, Hsla)>,
+        cx: &mut Context<Self>,
+    ) {
+        backgrounds.sort_by_key(|(lines, _)| lines.start);
+        if self.line_backgrounds != backgrounds {
+            self.line_backgrounds = backgrounds;
             cx.notify();
         }
     }
@@ -1500,6 +1519,8 @@ pub struct EditorLayout {
     fold_markers: Vec<FoldMarker>,
     painted: Vec<PaintedLine>,
     cursors: Vec<Bounds<Pixels>>,
+    /// The app's line backgrounds on the visible lines.
+    line_backgrounds: Vec<(Bounds<Pixels>, Hsla)>,
     current_lines: Vec<Bounds<Pixels>>,
     /// The selected parts of the visible lines.
     selection: Vec<Bounds<Pixels>>,
@@ -1846,6 +1867,40 @@ impl Element for EditorElement {
                 visible_cursors.iter().map(|cursor| cursor.line).collect();
             cursor_lines.sort_unstable();
             cursor_lines.dedup();
+            // The app's line backgrounds that cross the visible lines, a binary search first.
+            let line_backgrounds = {
+                let (first_line, last_line) = match (painted.first(), painted.last()) {
+                    (Some(first), Some(last)) => (first.line, last.line),
+                    _ => (0, 0),
+                };
+                let from = editor
+                    .line_backgrounds
+                    .partition_point(|(lines, _)| lines.end <= first_line);
+                editor.line_backgrounds[from..]
+                    .iter()
+                    .take_while(|(lines, _)| lines.start <= last_line)
+                    .flat_map(|(lines, color)| {
+                        let shown = lines.start.max(first_line)..lines.end.min(last_line + 1);
+                        shown
+                            // A folded away line has no row.
+                            .filter(|&line| {
+                                let at = painted.partition_point(|row| row.line < line);
+                                painted.get(at).is_some_and(|row| row.line == line)
+                            })
+                            .map(|line| {
+                                let (top, bottom) = line_span(line);
+                                (
+                                    Bounds::from_corners(
+                                        point(bounds.left(), top),
+                                        point(bounds.right(), bottom),
+                                    ),
+                                    *color,
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .collect()
+            };
             let current_lines = cursor_lines
                 .iter()
                 .filter(|_| display.current_line)
@@ -2392,6 +2447,7 @@ impl Element for EditorElement {
                 fold_markers,
                 painted,
                 cursors,
+                line_backgrounds,
                 current_lines,
                 selection: selection_rects,
                 matches: match_rects,
@@ -2435,6 +2491,9 @@ impl Element for EditorElement {
         // status bar, so everything per row is clipped to the editor.
         let editor_mask = ContentMask { bounds };
         window.with_content_mask(Some(editor_mask), |window| {
+            for (rect, color) in &layout.line_backgrounds {
+                window.paint_quad(fill(*rect, *color));
+            }
             for current_line in &layout.current_lines {
                 window.paint_quad(fill(*current_line, palette.hover));
             }
@@ -2446,6 +2505,18 @@ impl Element for EditorElement {
                 bounds: layout.text,
             }),
             |window| {
+                // The backgrounds of the decorations (a diff's changed words), under the rest.
+                for painted in &layout.painted {
+                    let origin = point(layout.text.left() + painted.x, bounds.top() + painted.y);
+                    let _ = painted.shaped.paint_background(
+                        origin,
+                        line_height,
+                        TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    );
+                }
                 for (rect, active) in &layout.guides {
                     let color = match active {
                         true => palette.border_strong,

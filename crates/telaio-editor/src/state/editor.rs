@@ -803,6 +803,15 @@ impl EditorState {
         (first..end, offset)
     }
 
+    /// The y of the top of `line` relative to the top of the viewport (negative above it), while
+    /// lines do not wrap: a diff's middle strip joins the lines of two editors with it. A folded
+    /// away line has the y of the line that hides it.
+    pub fn line_top(&self, line: usize) -> f32 {
+        let line_height = f64::from(self.viewport.line_height);
+        let display = self.folds.display_line(line) as f64;
+        (f64::from(PADDING_TOP) + display * line_height - self.scroll_y) as f32
+    }
+
     /// The line under a y coordinate relative to the top of the viewport, clamped to the
     /// document.
     pub fn line_at_y(&self, y: f32) -> usize {
