@@ -280,3 +280,21 @@ pub const SEARCHABLE_MENU_LEAD_TEXT_SIZE: f32 = 11.0;
 pub const SEARCHABLE_MENU_BADGE_TEXT_SIZE: f32 = 11.0;
 /// Gap between the trigger of a `SearchableMenu` and its panel.
 pub const SEARCHABLE_MENU_GAP: f32 = 6.0;
+
+/// Width of the [`WorkspaceSwitcher`](crate::components::WorkspaceSwitcher)'s popover.
+pub const SWITCHER_WIDTH: f32 = 400.0;
+/// Height the switcher's popover leaves to the rest of the viewport at its tallest: the title bar,
+/// the popover's padding and border, and the shadow margins of a window with client decorations.
+/// With less, gpui moves the popover up over its button to make it fit.
+pub const SWITCHER_WINDOW_MARGIN: f32 = 104.0;
+/// Height of a recent row of the switcher: its name over its path.
+pub const SWITCHER_ROW_HEIGHT: f32 = 44.0;
+/// Side of the X that takes a row off the switcher's recents.
+pub const SWITCHER_FORGET_SIZE: f32 = 28.0;
+/// Height of an action row of the switcher.
+pub const SWITCHER_ACTION_ROW_HEIGHT: f32 = 30.0;
+/// Height of the switcher's filter, and the space above and below it.
+pub const SWITCHER_FILTER_HEIGHT: f32 = 32.0;
+pub const SWITCHER_FILTER_MARGINS: f32 = 8.0;
+/// Room at the right of the switcher's list for the overlay scrollbar, so it never covers an X.
+pub const SWITCHER_SCROLLBAR_GUTTER: f32 = 12.0;

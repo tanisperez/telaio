@@ -216,3 +216,23 @@ _version: 2
   es: "No guardar"
   gl: "Non gardar"
   it: "Non salvare"
+"telaio.switcher.current":
+  en: "Open"
+  es: "Abierto"
+  gl: "Aberto"
+  it: "Aperto"
+"telaio.switcher.enter":
+  en: "Enter"
+  es: "Intro"
+  gl: "Intro"
+  it: "Invio"
+"telaio.switcher.forget":
+  en: "Remove from history"
+  es: "Quitar del historial"
+  gl: "Quitar do historial"
+  it: "Rimuovi dalla cronologia"
+"telaio.switcher.no_match":
+  en: "No recent item matches “%{query}”."
+  es: "Ningún reciente coincide con «%{query}»."
+  gl: "Ningún recente coincide con «%{query}»."
+  it: "Nessun elemento recente corrisponde a «%{query}»."

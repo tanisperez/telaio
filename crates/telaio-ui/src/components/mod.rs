@@ -45,6 +45,7 @@ pub mod time_series_chart;
 pub mod tree_row;
 pub mod tri_checkbox;
 pub mod underline_tabs;
+pub mod workspace_switcher;
 
 pub use buttons::{DangerButton, GhostButton, NeutralButtonExt, PrimaryButton, SecondaryButton};
 pub use card::Card;
@@ -113,3 +114,7 @@ pub use time_series_chart::{
 pub use tree_row::TreeRow;
 pub use tri_checkbox::{CheckState, TriCheckbox};
 pub use underline_tabs::{UnderlineTabItem, UnderlineTabs};
+pub use workspace_switcher::{
+    SwitcherAction, SwitcherEvent, SwitcherGroup, SwitcherLocation, WorkspaceSwitcher,
+    WorkspaceSwitcherState,
+};

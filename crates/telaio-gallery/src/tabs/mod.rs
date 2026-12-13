@@ -16,12 +16,14 @@ mod editors;
 pub(crate) use charts::ChartsDemo;
 pub(crate) use editors::EditorsDemo;
 pub(crate) use searchable_menu::SearchableMenuDemo;
+pub(crate) use switcher::SwitcherDemo;
 pub(crate) use virtual_table::VirtualTableDemo;
 mod feedback;
 mod inputs;
 mod navigation;
 mod searchable_menu;
 mod surfaces;
+mod switcher;
 mod virtual_table;
 
 /// One tab of the gallery, in the order the tab row lists them.
