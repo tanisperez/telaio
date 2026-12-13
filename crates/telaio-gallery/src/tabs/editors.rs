@@ -1,5 +1,6 @@
 //! The "Editors" tab: the multi line text area, gpui-kit's code editor, one per language the apps
-//! highlight, and telaio's own editor (`telaio-editor`) with its extras and menus.
+//! highlight, telaio's own editor (`telaio-editor`) with its extras and menus, and the comparer
+//! (`telaio-diff`).
 
 use gpui_kit::component::input::{EditorState, TextareaState};
 use gpui_kit::component::*;
@@ -11,6 +12,8 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use gpui_kit::assets::IconName;
+use telaio_diff::{CompareLabels, CompareView, SideLabel, WorkSide};
 use telaio_editor::{
     CompletionItem, Decoration, EditorDisplay, EditorState as TelaioEditorState, EditorView,
     Language,
@@ -22,6 +25,11 @@ use crate::gallery::{Gallery, section};
 
 /// Height of each code editor demo.
 const CODE_EDITOR_HEIGHT: f32 = 180.0;
+/// Height of the comparer demo.
+const COMPARE_HEIGHT: f32 = 300.0;
+/// The two sides of the comparer demo.
+const COMPARE_OLD: &str = "fn total(items: &[u32]) -> u32 {\n    let mut sum = 0;\n    for item in items {\n        sum += item;\n    }\n    sum\n}\n\nfn average(items: &[u32]) -> u32 {\n    total(items) / items.len() as u32\n}\n\nfn unused() {}\n";
+const COMPARE_NEW: &str = "/// The sum of the items.\nfn total(items: &[u32]) -> u32 {\n    items.iter().sum()\n}\n\nfn average(items: &[u32]) -> u32 {\n    total(items) / items.len() as u32\n}\n";
 
 /// The code editor demos: caption, language and sample text. XML uses the HTML grammar, as
 /// gpui-component has no XML one.
@@ -123,6 +131,8 @@ pub(crate) struct EditorsDemo {
     body_markers: Rc<RefCell<Vec<Range<usize>>>>,
     script: Entity<EditorView>,
     response: Entity<EditorView>,
+    /// The comparer: an old version on the left and an editable new one on the right.
+    compare: Entity<CompareView>,
 }
 
 impl EditorsDemo {
@@ -239,6 +249,37 @@ impl EditorsDemo {
             );
             view
         });
+        let compare = cx.new(|cx| {
+            CompareView::new(
+                COMPARE_OLD.to_string(),
+                Some(WorkSide {
+                    buffer: telaio_text::Buffer::from_text(COMPARE_NEW),
+                    bom: false,
+                    read_only: false,
+                    path: None,
+                    modified: None,
+                }),
+                Language::Rust,
+                1 << 20,
+                CompareLabels {
+                    left: SideLabel {
+                        icon: IconName::Lock,
+                        title: "Before".into(),
+                        detail: "read only".into(),
+                    },
+                    right: SideLabel {
+                        icon: IconName::Pencil,
+                        title: "After".into(),
+                        detail: "editable".into(),
+                    },
+                    right_unsaved: "edited".into(),
+                    right_read_only: "read only".into(),
+                    revert: "Revert this change".into(),
+                },
+                EditorView::new,
+                cx,
+            )
+        });
         Self {
             fixed,
             auto,
@@ -250,6 +291,7 @@ impl EditorsDemo {
             body_markers,
             script,
             response,
+            compare,
         }
     }
 }
@@ -263,6 +305,28 @@ impl Gallery {
             .child(section("Text area", self.render_text_areas(cx)))
             .child(section("Code editor", self.render_code_editors(cx)))
             .child(section("telaio editor", self.render_telaio_editors(cx)))
+            .child(section("Comparer", self.render_comparer(cx)))
+    }
+
+    /// telaio's comparer: an added, a modified and a removed block. Editing the right side
+    /// moves the blocks as it is typed, `»` reverts a block and dragging the strip resizes.
+    fn render_comparer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = cx.palette();
+        v_flex()
+            .gap_1()
+            .child(label(
+                "Edit the right side, » reverts a block, drag the strip to resize (double click halves it)",
+                &palette,
+            ))
+            .child(
+                div()
+                    .h(px(COMPARE_HEIGHT))
+                    .border_1()
+                    .border_color(palette.border)
+                    .rounded(px(telaio_ui::metrics::RADIUS_MD))
+                    .overflow_hidden()
+                    .child(self.editors.compare.clone()),
+            )
     }
 
     /// telaio's editor: an editable JSON body without the minimap and with its own menu entries,

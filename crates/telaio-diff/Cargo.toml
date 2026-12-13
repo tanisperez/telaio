@@ -1,0 +1,23 @@
+[package]
+name = "telaio-diff"
+description = "A side by side comparer: two telaio editors, the blocks that differ joined by a strip with a revert button per block, scrolling together. From ted's diff tab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+gpui-kit = { workspace = true }
+similar = { workspace = true }
+telaio-ui = { path = "../telaio-ui" }
+telaio-text = { path = "../telaio-text" }
+telaio-syntax = { path = "../telaio-syntax" }
+telaio-editor = { path = "../telaio-editor" }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+
+[lints]
+workspace = true

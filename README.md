@@ -21,6 +21,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | [`telaio-update`](#telaio-update) | The in-app updater for macOS, Windows and Linux script installs, and new version notices for other Linux copies, from GitHub releases |
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
+| [`telaio-diff`](#telaio-diff) | A side by side comparer: two editors, the blocks that differ joined by a strip with a revert button per block, scrolling together |
 | [`telaio-git`](#telaio-git) | A git client that drives the `git` executable: status, staging, diffs, commit, push, pull, fetch, branches, stash, log, the commit graph and shallow clones |
 | `telaio-gallery` | Not a dependency: every component in every state, under every sample palette ([Gallery](#gallery)) |
 
@@ -70,7 +71,10 @@ Postino as the reference implementation.
   optional search box, from a `select_state` the app creates once; an option may carry a
   `ColorPreview` chip, as tterm's color themes), `SearchableMenu` (a popover with a
   search box, action buttons, grouped rows with a badge, a toggle and a submenu, and a create row,
-  driven by a `SearchableMenuState` the app creates once; Postino's branch menu), `SectionLabel`, the Settings
+  driven by a `SearchableMenuState` the app creates once; Postino's branch menu), `WorkspaceSwitcher`
+  (the popover of a title bar button with a fixed filter, where what is open lives, groups of recent
+  folders and files with an X to forget each, and footer actions, driven by a
+  `WorkspaceSwitcherState`; ted's switcher), `SectionLabel`, the Settings
   dialog pieces (`settings_dialog`, `SettingsLayout` with its `SettingsCategory` list,
   `LabeledRow`, `SectionHeading`), `UnderlineTabs`, `DocumentTabs`,
   `KeyValueTable`, `EditableTable`, `DataTable` (with sortable headers and a totals row), `VirtualDataTable` (the same
@@ -254,6 +258,31 @@ let body = cx.new(|cx| {
   plain text.
 - **Strings**: `crates/telaio-editor/locales/telaio_editor.yml` (keys `telaio_editor.*`).
 
+## telaio-diff
+
+The side by side comparer of ted's diff tab (ted #144), in the style of IntelliJ's. The left side
+is read only, the right one can be edited, and both are telaio editors, so they paint only their
+visible lines. The blocks are computed in memory with `similar` on the background executor after
+every edit, so they follow every keystroke. Between the sides a strip joins each block's lines
+with a band and a `»` that puts the block of the right side back as on the left, as one edit that
+can be undone. The strip can be dragged to share the width (a double click halves it again), and a
+column of marks at the right shows every block of the file.
+
+```rust
+let compare = cx.new(|cx| {
+    CompareView::new(index_text, Some(WorkSide { buffer, bom, read_only, path, modified }),
+        language, max_bytes, labels, EditorView::new, cx)
+});
+cx.subscribe(&compare, |this, compare, event: &CompareEvent, cx| match event {
+    CompareEvent::Reverted { clean: true } => { /* save compare.read(cx).right() */ }
+    _ => {}
+}).detach();
+// Later: compare.update(cx, |view, cx| view.refresh(new_base, new_work, cx)), set_current.
+```
+
+It reads no file and runs no git: the app gives both texts, every label (`CompareLabels`) and how
+to build an editor (its menu and display), and saves the right side itself.
+
 ## telaio-git
 
 The git client extracted from Postino (no `gpui`, plain blocking logic, run it on a background
@@ -326,12 +355,13 @@ repository, all at the same tag:
 
 ```toml
 [workspace.dependencies]
-telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
-telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
-telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
-telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
-telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
-telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0", features = ["javascript"] }
+telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
+telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
+telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
+telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
+telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
+telaio-diff = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
+telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0", features = ["javascript"] }
 ```
 
 telaio pins `gpui-kit` to the exact version the apps use, and its other dependencies use the same
@@ -350,6 +380,7 @@ telaio-app = { path = "../telaio/crates/telaio-app" }
 telaio-update = { path = "../telaio/crates/telaio-update" }
 telaio-git = { path = "../telaio/crates/telaio-git" }
 telaio-editor = { path = "../telaio/crates/telaio-editor" }
+telaio-diff = { path = "../telaio/crates/telaio-diff" }
 telaio-syntax = { path = "../telaio/crates/telaio-syntax" }
 telaio-text = { path = "../telaio/crates/telaio-text" }
 ```

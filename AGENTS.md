@@ -18,6 +18,8 @@ tag:
 - `telaio-text`, `telaio-syntax` and `telaio-editor`: the text editor moved from ted (Postino
   #258). The buffer and undo history, language detection and highlighting (no gpui, each grammar
   behind a feature), and the editor view and element.
+- `telaio-diff`: the side by side comparer moved from ted's diff tab (ted #144): two editors, the
+  blocks between them (`similar`), the strip with a revert per block and the column of marks.
 - `telaio-gallery`: the components gallery binary, not published.
 
 It was extracted from Postino (Postino issue #139 and telaio milestone 0.2.0), whose code was the
@@ -52,6 +54,8 @@ building an app with telaio are in `~/.claude/rust/RULES.md` (the author's dotfi
   marks. Its strings are in `crates/telaio-editor/locales/telaio_editor.yml` (keys
   `telaio_editor.*`, four languages). Its tests need the grammars: `make lint` and `make test`
   run with `--all-features`.
+- `telaio-diff` reads no file, runs no git and has no strings: the app passes every label
+  (`CompareLabels`) and saves the right side when it is told a block was reverted.
 - Every right-click menu is a `PopupMenu` filled with `MenuEntries`, never a `NativeMenu`: text
   fields go inside an `edit_menu_area` with `no_input_menu()`.
 - `telaio-app` keeps no app constant either: names, ids, paths and environment variables come from

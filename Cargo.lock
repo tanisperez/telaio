@@ -7241,6 +7241,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "telaio-diff"
+version = "0.37.0"
+dependencies = [
+ "gpui-kit",
+ "pretty_assertions",
+ "similar",
+ "telaio-editor",
+ "telaio-syntax",
+ "telaio-text",
+ "telaio-ui",
+]
+
+[[package]]
 name = "telaio-editor"
 version = "0.37.0"
 dependencies = [
@@ -7262,8 +7275,10 @@ dependencies = [
  "log",
  "rust-i18n",
  "telaio-app",
+ "telaio-diff",
  "telaio-editor",
  "telaio-syntax",
+ "telaio-text",
  "telaio-ui",
 ]
 

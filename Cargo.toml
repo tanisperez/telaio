@@ -36,6 +36,8 @@ icu_locale_core = "2.3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The git client (telaio-git). The same requirement as Postino.
 dunce = "1"
+# The comparer (telaio-diff): the line and word diff, the version gpui-component already builds.
+similar = { version = "2.7", features = ["unicode"] }
 
 # The editor (telaio-text, telaio-syntax, telaio-editor), moved from ted. The same pins as ted.
 # The rope of the text buffer, the exact version and features gpui-component already builds.

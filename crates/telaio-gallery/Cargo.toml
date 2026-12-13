@@ -21,8 +21,10 @@ telaio-ui = { path = "../telaio-ui" }
 # The window corners, inside the frame border.
 telaio-app = { path = "../telaio-app" }
 telaio-editor = { path = "../telaio-editor" }
+telaio-text = { path = "../telaio-text" }
+telaio-diff = { path = "../telaio-diff" }
 # The grammars of the editor demos.
-telaio-syntax = { path = "../telaio-syntax", features = ["javascript", "html", "markdown"] }
+telaio-syntax = { path = "../telaio-syntax", features = ["javascript", "html", "markdown", "rust"] }
 
 [lints]
 workspace = true
