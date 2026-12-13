@@ -99,6 +99,31 @@ pub(crate) fn decode_message(bytes: &[u8]) -> String {
         .to_string()
 }
 
+/// Writes an executable script for the tests, from a child process (`sh`) instead of this one.
+///
+/// Written from the test process, the script could not always run: while it is open for
+/// writing, another test thread may fork to start its own program, and the forked child holds a
+/// copy of the open file until it calls exec. Running the script in that window fails with
+/// "Text file busy" (`ETXTBSY`), so the tests failed now and then when run in parallel. A file
+/// written by another process is never open in this one, so no fork here can hold it.
+#[cfg(all(test, unix))]
+#[allow(clippy::expect_used)]
+pub(crate) fn write_script(path: &Path, text: &str) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("sh to write a test script");
+    let mut stdin = child.stdin.take().expect("the stdin of sh");
+    stdin.write_all(text.as_bytes()).expect("the script to sh");
+    drop(stdin);
+    let status = child.wait().expect("sh to finish");
+    assert!(status.success(), "sh could not write {}", path.display());
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
@@ -208,10 +233,8 @@ exec "$@"
 
     #[cfg(unix)]
     fn fake_wsl(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
         let path = dir.join("wsl.exe");
-        std::fs::write(&path, FAKE_WSL).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&path, FAKE_WSL);
         path
     }
 

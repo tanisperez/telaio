@@ -329,7 +329,6 @@ mod tests {
     /// [`fake_wsl`] whose distribution only has the programs of `path`, when given.
     #[cfg(unix)]
     fn fake_wsl_with_path(dir: &Path, delay: &str, path: Option<&Path>) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
         let path = path
             .map(|path| format!("PATH='{}'; export PATH\n", path.display()))
             .unwrap_or_default();
@@ -339,8 +338,7 @@ mod tests {
             dir.join("starts").display()
         );
         let path = dir.join("wsl.exe");
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::wsl::write_script(&path, &script);
         path
     }
 
