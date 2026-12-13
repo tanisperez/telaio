@@ -63,7 +63,7 @@ use crate::{Palette, PaletteExt};
 
 /// A one line action of the switcher: an icon, its label and its shortcut. Choosing it closes
 /// the switcher and emits [`SwitcherEvent::Action`] with its id.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct SwitcherAction {
     pub id: SharedString,
     pub icon: IconName,
@@ -89,7 +89,7 @@ impl SwitcherAction {
 
 /// Where what is open lives, at the top of the switcher while nothing is typed: a heading, the
 /// full path and its actions (Copy path, Show in file manager).
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct SwitcherLocation {
     pub heading: SharedString,
     pub path: PathBuf,
@@ -98,7 +98,7 @@ pub struct SwitcherLocation {
 
 /// A group of recents: a label over them, and whether they are folders (their icon, and the path
 /// under the name: a folder's own, a file's folder).
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct SwitcherGroup {
     pub label: SharedString,
     pub folders: bool,
@@ -165,13 +165,16 @@ impl EventEmitter<SwitcherEvent> for WorkspaceSwitcherState {}
 impl WorkspaceSwitcherState {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx));
-        let subscription = cx.subscribe(&input, |this: &mut Self, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.active = None;
-                this.scroll.set_offset(point(px(0.0), px(0.0)));
-                cx.notify();
-            }
-        });
+        // Typing filters the recents, and the first one that matches becomes the active row.
+        let subscription =
+            cx.subscribe(&input, |this: &mut Self, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let typed = !input.read(cx).value().trim().is_empty();
+                    this.active = typed.then_some(0);
+                    this.scroll.set_offset(point(px(0.0), px(0.0)));
+                    cx.notify();
+                }
+            });
         Self {
             input,
             open: false,
@@ -192,28 +195,39 @@ impl WorkspaceSwitcherState {
     }
 
     /// What is open: its recent row shows a check and does not open again.
+    ///
+    /// The setters repaint only when the value changes, so the app may call them on every render
+    /// of its own to keep the switcher up to date.
     pub fn set_current(&mut self, current: Option<PathBuf>, cx: &mut Context<Self>) {
-        self.current = current;
-        cx.notify();
+        if self.current != current {
+            self.current = current;
+            cx.notify();
+        }
     }
 
     /// The location block at the top, or none.
     pub fn set_location(&mut self, location: Option<SwitcherLocation>, cx: &mut Context<Self>) {
-        self.location = location;
-        cx.notify();
+        if self.location != location {
+            self.location = location;
+            cx.notify();
+        }
     }
 
     /// The groups of recents, in order. Keeps the filter; the active row starts again.
     pub fn set_groups(&mut self, groups: Vec<SwitcherGroup>, cx: &mut Context<Self>) {
-        self.groups = groups;
-        self.active = None;
-        cx.notify();
+        if self.groups != groups {
+            self.groups = groups;
+            self.active = None;
+            cx.notify();
+        }
     }
 
     /// The actions at the bottom, always shown.
     pub fn set_footer(&mut self, footer: Vec<SwitcherAction>, cx: &mut Context<Self>) {
-        self.footer = footer;
-        cx.notify();
+        if self.footer != footer {
+            self.footer = footer;
+            cx.notify();
+        }
     }
 
     pub fn is_open(&self) -> bool {
