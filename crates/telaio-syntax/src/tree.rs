@@ -145,7 +145,15 @@ impl SyntaxTree {
                 found.push((capture.node.byte_range(), m.pattern_index, highlight));
             }
         }
-        resolve(found, range)
+        let spans = resolve(found, range.clone());
+        if self.inner.language != Language::Helm {
+            return spans;
+        }
+        // The template expressions over the YAML, scanned from the start of the first line so
+        // an expression that begins before the range is seen whole.
+        let first = buffer.line_to_byte(buffer.byte_to_line(range.start));
+        let text = buffer.rope().slice(first..range.end).to_string();
+        crate::helm::overlay(spans, crate::helm::template_spans(&text, first), range)
     }
 }
 
@@ -450,6 +458,13 @@ mod tests {
         has(Language::Yaml, src, "true", Boolean);
         has(Language::Yaml, src, "null", Constant);
         has(Language::Yaml, src, "\"s\"", String);
+
+        // A Helm template: the YAML and, on top, its expressions (ted #154).
+        let helm = "name: {{ include \"x\" . }}\nreplicas: {{ .Values.count }}\n";
+        has(Language::Helm, helm, "name", Property);
+        has(Language::Helm, helm, "include", Function);
+        has(Language::Helm, helm, ".Values.count", Property);
+        has(Language::Helm, helm, "{{", Keyword);
         has(Language::Yaml, src, "b", Constant);
     }
 

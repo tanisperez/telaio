@@ -301,6 +301,11 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
     #[cfg(feature = "sql")]
     static SQL: OnceLock<Option<Grammar>> = OnceLock::new();
 
+    // A Helm template is YAML to the grammar; its expressions are painted on top (`helm.rs`).
+    let language = match language {
+        Language::Helm => Language::Yaml,
+        other => other,
+    };
     let (cell, ts_language, query) = match language {
         #[cfg(feature = "rust")]
         Language::Rust => (
@@ -489,6 +494,7 @@ mod tests {
             Batch,
             Css,
             Yaml,
+            Helm,
             Dockerfile,
             Java,
             Kotlin,

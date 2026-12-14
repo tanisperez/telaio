@@ -30,6 +30,8 @@ pub enum Language {
     Batch,
     Css,
     Yaml,
+    /// YAML with Go template expressions, in a Helm chart (ted #154).
+    Helm,
     Dockerfile,
     Java,
     Kotlin,
@@ -47,7 +49,7 @@ pub enum Language {
 impl Language {
     /// Every language, in the order the language menu of the status bar lists them: plain text
     /// first, then by name.
-    pub const ALL: [Language; 26] = [
+    pub const ALL: [Language; 27] = [
         Language::PlainText,
         Language::Batch,
         Language::Css,
@@ -55,6 +57,7 @@ impl Language {
         Language::EditorConfig,
         Language::Env,
         Language::GitIgnore,
+        Language::Helm,
         Language::Html,
         Language::Java,
         Language::JavaScript,
@@ -120,7 +123,9 @@ impl Language {
             "ps1" | "psm1" | "psd1" => Language::PowerShell,
             "bat" | "cmd" => Language::Batch,
             "css" => Language::Css,
+            "yaml" | "yml" if is_chart_template(path) => Language::Helm,
             "yaml" | "yml" => Language::Yaml,
+            "tpl" => Language::Helm,
             "java" => Language::Java,
             "kt" | "kts" => Language::Kotlin,
             "ts" | "mts" | "cts" => Language::TypeScript,
@@ -167,7 +172,7 @@ impl Language {
             Language::Python => cfg!(feature = "python"),
             Language::PowerShell => cfg!(feature = "powershell"),
             Language::Css => cfg!(feature = "css"),
-            Language::Yaml => cfg!(feature = "yaml"),
+            Language::Yaml | Language::Helm => cfg!(feature = "yaml"),
             Language::Dockerfile => cfg!(feature = "dockerfile"),
             Language::Java => cfg!(feature = "java"),
             Language::Kotlin => cfg!(feature = "kotlin"),
@@ -212,6 +217,7 @@ impl Language {
             | Language::Python
             | Language::PowerShell
             | Language::Yaml
+            | Language::Helm
             | Language::Dockerfile
             | Language::EditorConfig
             | Language::GitIgnore
@@ -244,6 +250,7 @@ impl Language {
             Language::Batch => &[".bat", ".cmd"],
             Language::Css => &[".css"],
             Language::Yaml => &[".yml", ".yaml"],
+            Language::Helm => &[".tpl"],
             Language::Dockerfile => &["Dockerfile"],
             Language::Java => &[".java"],
             Language::Kotlin => &[".kt", ".kts"],
@@ -276,6 +283,7 @@ impl Language {
             Language::Batch => "Batch",
             Language::Css => "CSS",
             Language::Yaml => "YAML",
+            Language::Helm => "Helm",
             Language::Dockerfile => "Dockerfile",
             Language::Java => "Java",
             Language::Kotlin => "Kotlin",
@@ -290,6 +298,19 @@ impl Language {
             Language::PlainText => "Plain text",
         }
     }
+}
+
+/// A YAML file under the `templates` folder of a Helm chart: a folder above it named `templates`
+/// whose parent holds `Chart.yaml`. Looks at the disk, a few `stat`s at most.
+fn is_chart_template(path: &Path) -> bool {
+    path.ancestors()
+        .skip(1)
+        .filter(|dir| dir.file_name().is_some_and(|name| name == "templates"))
+        .any(|templates| {
+            templates
+                .parent()
+                .is_some_and(|chart| chart.join("Chart.yaml").is_file())
+        })
 }
 
 /// The startup files of the shells, with their dot (`.zshrc`) or without it, as a dotfiles repository
@@ -341,6 +362,29 @@ mod tests {
     }
 
     #[test]
+    fn yaml_in_the_templates_of_a_chart_is_helm() {
+        let dir = std::env::temp_dir().join(format!("telaio-helm-{}", std::process::id()));
+        let templates = dir.join("chart/templates/sub");
+        std::fs::create_dir_all(&templates).ok();
+        std::fs::write(dir.join("chart/Chart.yaml"), "name: x\n").ok();
+        assert_eq!(
+            Language::detect(&dir.join("chart/templates/deployment.yaml")),
+            Language::Helm
+        );
+        assert_eq!(Language::detect(&templates.join("a.yml")), Language::Helm);
+        assert_eq!(
+            Language::detect(&dir.join("chart/values.yaml")),
+            Language::Yaml
+        );
+        assert_eq!(
+            Language::detect(Path::new("/nowhere/templates/x.yaml")),
+            Language::Yaml
+        );
+        assert_eq!(Language::detect(Path::new("_helpers.tpl")), Language::Helm);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn all_lists_every_language_once() {
         let mut names: Vec<&str> = Language::ALL
             .iter()
@@ -368,6 +412,7 @@ mod tests {
                 | Language::Batch
                 | Language::Css
                 | Language::Yaml
+                | Language::Helm
                 | Language::Dockerfile
                 | Language::Java
                 | Language::Kotlin

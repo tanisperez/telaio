@@ -12,6 +12,8 @@
 //!    once (its ranges follow the text), and reparse in the background passing that tree as
 //!    `previous`.
 //!
+//! A Helm template is parsed as YAML and its Go template expressions are painted on top.
+//!
 //! Logs, batch files and the line based config files have no tree: [`highlight_log_line`] and
 //! the highlighters of [`Language::line_highlighter`] work on the text of one line.
 
@@ -19,6 +21,7 @@ mod batch;
 mod editorconfig;
 mod gitignore;
 mod grammar;
+mod helm;
 mod highlight;
 mod language;
 mod log;
