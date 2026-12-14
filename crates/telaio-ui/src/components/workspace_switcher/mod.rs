@@ -236,12 +236,15 @@ impl WorkspaceSwitcherState {
 
     /// Opens the switcher at the top, with an empty filter, no active row and the focus in the
     /// filter.
+    ///
+    /// The popover moves the focus into the filter itself. Focusing it here first would make the
+    /// popover remember the filter as the focus to give back, so closing it with Escape after the
+    /// app's shortcut opened it left the window with no focus at all (ted #146).
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let placeholder = self.placeholder.clone();
         self.input.update(cx, |input, cx| {
             input.set_placeholder(placeholder, window, cx);
             input.set_value("", window, cx);
-            input.focus(window, cx);
         });
         self.active = None;
         self.scroll.set_offset(point(px(0.0), px(0.0)));
