@@ -159,6 +159,12 @@ pub const TREE_ROW_INDENT: f32 = 16.0;
 pub const TREE_ROW_PADDING_LEFT: f32 = 8.0;
 /// Extra space after a `TreeRow`'s leading element, on top of the row's 4 px gap.
 pub const TREE_ROW_LEADING_GAP: f32 = 2.0;
+/// Height of a compact `TreeRow`, as IntelliJ's project tree (ted #149).
+pub const TREE_ROW_COMPACT_HEIGHT: f32 = 22.0;
+/// How far each depth level indents a compact `TreeRow`.
+pub const TREE_ROW_COMPACT_INDENT: f32 = 14.0;
+/// Size of the bold chevron of a compact `TreeRow`, which fills its slot.
+pub const TREE_ROW_COMPACT_CHEVRON_SIZE: f32 = 13.0;
 /// Text size of a `TreeRow`'s detail, after its label.
 pub const TREE_ROW_DETAIL_TEXT_SIZE: f32 = 11.5;
 
