@@ -29,6 +29,7 @@ mod wsl;
 mod wsl_session;
 
 pub use branch::{BranchInfo, RefKind};
+pub use commit::CommitPart;
 pub use detect::{Executable, MIN_VERSION, Version, detect, detect_for};
 pub use diff::{ApplyTarget, DiffSource, FileVersion, NumStat, hunk_patch};
 pub use error::{DetectError, FailureKind, GitError};

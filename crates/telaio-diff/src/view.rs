@@ -1,14 +1,14 @@
 //! [`CompareView`]: the two editors, the strip between them and the column of marks.
 //!
 //! ```text
-//! +--------------------------+-------+--------------------------+--+
-//! | (lock) Index  read only  |       | (pencil) Working copy    |  |  the names of the sides
-//! +--------------------------+-------+--------------------------+--+
-//! | 16 fn three() -> u32 {   |       | 16 fn three() -> u32 {   |  |
-//! | 17   let value = 3;      |==»===>| 17   let value = 3 + 1;  |##|  a block, its band and `»`
-//! | 18   value * 2           |       | 18   value * 2           |  |
-//! +--------------------------+-------+--------------------------+--+
-//!   left editor (read only)   strip    right editor (editable)   marks
+//! +----------------------+------------------+----------------------+--+
+//! | (lock) HEAD read only |                  | (pencil) Working copy |  |  the names of the sides
+//! +----------------------+------------------+----------------------+--+
+//! | fn three() -> u32 {  |   16 ==== 16     | fn three() -> u32 {  |  |
+//! |   let value = 3;     | » 17 ==>  17 [x] |   let value = 3 + 1; |##|  a block: `»`, its band,
+//! |   value * 2          |   18 ==== 18     |   value * 2          |  |  its check
+//! +----------------------+------------------+----------------------+--+
+//!   left editor           strip: numbers     right editor           marks
 //! ```
 
 use std::cell::Cell;
@@ -25,19 +25,32 @@ use gpui_kit::*;
 use telaio_editor::state::syntax::Syntax;
 use telaio_editor::{Decoration, EditorEvent, EditorState, EditorView, Language};
 use telaio_text::{Buffer, EditKind};
-use telaio_ui::components::IconButton;
+use telaio_ui::components::{CheckState, IconButton, TriCheckbox};
 use telaio_ui::{Palette, PaletteExt};
 
 use crate::state::{self, Block, BlockKind};
 
-/// Width of the strip between the two sides.
-const STRIP_WIDTH: f32 = 64.0;
+/// Width of the strip between the two sides, which holds the line numbers of both (ted #151).
+const STRIP_WIDTH: f32 = 132.0;
+/// Where the strip's parts are, from its left edge: the `»` of a block, the right edge of the
+/// left numbers, the band between the two sides, the right edge of the right numbers and the
+/// check of a block.
+const REVERT_LEFT: f32 = 0.0;
+const LEFT_NUMBERS_RIGHT: f32 = 50.0;
+const BAND_LEFT: f32 = 58.0;
+const BAND_RIGHT: f32 = 74.0;
+const RIGHT_NUMBERS_RIGHT: f32 = 106.0;
+const CHECK_LEFT: f32 = 112.0;
+/// Side of a block's check.
+const CHECK_SIZE: f32 = 14.0;
+/// The size of the line numbers.
+const NUMBER_SIZE: f32 = 11.5;
 /// Width of the column of change marks at the right.
 const MARKS_WIDTH: f32 = 12.0;
 /// Height of the row that names the two sides.
 const HEADER_HEIGHT: f32 = 28.0;
 /// Side of a block's button in the strip.
-const STRIP_BUTTON: f32 = 22.0;
+const STRIP_BUTTON: f32 = 18.0;
 /// The least height of a mark in the column of marks.
 const MIN_MARK: f32 = 3.0;
 /// The least share of the width a side keeps when the strip is dragged.
@@ -95,6 +108,12 @@ pub enum CompareEvent {
     /// `clean` says whether the right side had no unsaved changes before: the app saves it then,
     /// so the file follows.
     Reverted { clean: bool },
+    /// The check of `block` was clicked: the app chooses it for the next commit, or not, and
+    /// gives the checks back with [`CompareView::set_checks`] (ted #151).
+    CheckToggled { block: usize, checked: bool },
+    /// The strip was moved to share the width as `split` (the left side's share), for the app to
+    /// remember with [`CompareView::set_split`].
+    SplitChanged(f32),
 }
 
 /// The side by side comparer. Create it with [`CompareView::new`], keep it, and render it as a
@@ -105,8 +124,11 @@ pub struct CompareView {
     labels: CompareLabels,
     /// The left side's text.
     base: Arc<str>,
-    /// The blocks for the current texts.
+    /// The blocks for the current texts, and their keys ([`state::block_key`]).
     blocks: Arc<Vec<Block>>,
+    keys: Arc<Vec<u64>>,
+    /// Whether each block is checked, from the app; `None` shows no checks.
+    checks: Option<Vec<bool>>,
     /// The block the app's navigation is on, and whether to scroll to it on the next render.
     current: usize,
     scroll_pending: bool,
@@ -149,6 +171,8 @@ impl CompareView {
             cx.new(|cx| {
                 let mut editor = make_editor(state, cx);
                 let mut display = editor.display(cx);
+                // The numbers of both sides are in the strip.
+                display.line_numbers = false;
                 display.minimap = false;
                 display.folding = false;
                 display.word_wrap = false;
@@ -191,6 +215,8 @@ impl CompareView {
             labels,
             base: base.into(),
             blocks: Arc::default(),
+            keys: Arc::default(),
+            checks: None,
             current: 0,
             scroll_pending: false,
             generation: 0,
@@ -220,6 +246,36 @@ impl CompareView {
     /// The blocks for the current texts.
     pub fn blocks(&self) -> &Arc<Vec<Block>> {
         &self.blocks
+    }
+
+    /// The keys of the blocks, in the same order ([`state::block_key`]).
+    pub fn keys(&self) -> &Arc<Vec<u64>> {
+        &self.keys
+    }
+
+    /// Shows a check per block, checked where `checks` says (one per block, as [`Self::blocks`]),
+    /// or none with `None`.
+    pub fn set_checks(&mut self, checks: Option<Vec<bool>>, cx: &mut Context<Self>) {
+        if self.checks != checks {
+            self.checks = checks;
+            cx.notify();
+        }
+    }
+
+    /// The checks of the blocks, when shown.
+    pub fn checks(&self) -> Option<&[bool]> {
+        self.checks.as_deref()
+    }
+
+    /// The left side's share of the width.
+    pub fn split(&self) -> f32 {
+        self.split
+    }
+
+    /// Shares the width as `split` (the left side's share), as the app remembered it.
+    pub fn set_split(&mut self, split: f32, cx: &mut Context<Self>) {
+        self.split = split.clamp(MIN_SPLIT, 1.0 - MIN_SPLIT);
+        cx.notify();
     }
 
     /// The current block.
@@ -291,17 +347,27 @@ impl CompareView {
                 .background_spawn(async move {
                     let blocks = state::blocks(&base, &right);
                     let words = state::changed_words(&base, &right, &blocks);
-                    (blocks, words)
+                    let keys = state::block_keys(&base, &right, &blocks);
+                    (blocks, words, keys)
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
                 if view.generation != generation {
                     return;
                 }
-                let (blocks, (left_words, right_words)) = result;
+                let (blocks, (left_words, right_words), keys) = result;
                 view.paint(&blocks, left_words, right_words, cx);
                 view.current = view.current.min(blocks.len().saturating_sub(1));
+                // Checks of the old blocks would land on the wrong ones: the app sends new ones.
+                if view
+                    .checks
+                    .as_ref()
+                    .is_some_and(|checks| checks.len() != blocks.len())
+                {
+                    view.checks = Some(vec![false; blocks.len()]);
+                }
                 view.blocks = Arc::new(blocks);
+                view.keys = Arc::new(keys);
                 cx.emit(CompareEvent::BlocksChanged);
                 cx.notify();
             });
@@ -445,7 +511,29 @@ impl CompareView {
         if reset {
             self.split = 0.5;
         }
+        cx.emit(CompareEvent::SplitChanged(self.split));
         cx.notify();
+    }
+
+    /// The line numbers of a side on screen, with the top of each row relative to the editors'
+    /// top.
+    fn visible_numbers(&self, right: bool, height: f32, cx: &App) -> Vec<(usize, f32)> {
+        let editor = if right { &self.right } else { &self.left };
+        let state = &editor.read(cx).state;
+        let line_height = state.viewport.line_height.max(1.0);
+        let count = state.buffer.line_count();
+        let first = (state.scroll_y as f32 / line_height).floor().max(0.0) as usize;
+        let mut numbers = Vec::new();
+        for line in first.saturating_sub(1)..count {
+            let top = state.line_top(line);
+            if top > height {
+                break;
+            }
+            if top + line_height >= 0.0 {
+                numbers.push((line, top));
+            }
+        }
+        numbers
     }
 
     /// The strip: the shapes and each block's `»`. Dragging it moves it; a double click shares
@@ -469,14 +557,37 @@ impl CompareView {
         .absolute()
         .inset_0();
         let visible = self.strip_height.get();
+        let line_height = self.right.read(cx).state.viewport.line_height.max(1.0);
+        let mono = cx.theme().mono_font_family.clone();
+        let number = |line: usize, top: f32, right_edge: f32, color: Hsla| {
+            div()
+                .absolute()
+                .top(px(top))
+                .left(px(right_edge - 40.0))
+                .w(px(40.0))
+                .h(px(line_height))
+                .flex()
+                .items_center()
+                .justify_end()
+                .text_size(px(NUMBER_SIZE))
+                .text_color(color)
+                .child((line + 1).to_string())
+        };
+        let mut numbers = Vec::new();
+        for (right, edge) in [(false, LEFT_NUMBERS_RIGHT), (true, RIGHT_NUMBERS_RIGHT)] {
+            for (line, top) in self.visible_numbers(right, visible, cx) {
+                numbers.push(number(line, top, edge, palette.fg_subtle));
+            }
+        }
         let mut buttons = Vec::new();
         for (index, shape) in shapes.iter().enumerate() {
-            let top = shape.middle() - STRIP_BUTTON / 2.0;
+            let top = shape.left.0 + (line_height - STRIP_BUTTON) / 2.0;
             if top + STRIP_BUTTON < 0.0 || top > visible {
                 continue;
             }
             let revert = IconButton::new(("compare-revert", index), IconName::ChevronsRight)
                 .box_size(STRIP_BUTTON)
+                .icon_size(13.0)
                 .tooltip(self.labels.revert.clone())
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.current = index;
@@ -484,24 +595,67 @@ impl CompareView {
                     view.revert(index, cx);
                 }));
             buttons.push(
-                h_flex()
+                div()
                     .absolute()
                     .top(px(top))
-                    .left_0()
-                    .right_0()
-                    .justify_center()
-                    .child(
-                        div()
-                            // A press on the button is not a drag of the strip.
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .rounded(px(5.0))
-                            .bg(palette.raised)
-                            .border_1()
-                            .border_color(palette.border_strong)
-                            .child(revert),
-                    ),
+                    .left(px(REVERT_LEFT))
+                    // A press on the button is not a drag of the strip.
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(revert),
             );
         }
+        // The check of each block, on the first line of its right side (a removal: where its
+        // lines were).
+        let mut checks = Vec::new();
+        if let Some(checked) = &self.checks {
+            for (index, shape) in shapes.iter().enumerate() {
+                let top = shape.right.0
+                    + if shape.right.1 - shape.right.0 < 2.0 {
+                        -CHECK_SIZE / 2.0
+                    } else {
+                        (line_height - CHECK_SIZE) / 2.0
+                    };
+                if top + CHECK_SIZE < 0.0 || top > visible {
+                    continue;
+                }
+                let on = checked.get(index).copied().unwrap_or(false);
+                let state = if on {
+                    CheckState::Checked
+                } else {
+                    CheckState::Unchecked
+                };
+                checks.push(
+                    div()
+                        .absolute()
+                        .top(px(top))
+                        .left(px(CHECK_LEFT))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(TriCheckbox::new(("compare-check", index), state).on_click(
+                            cx.listener(move |_, _, _, cx| {
+                                cx.emit(CompareEvent::CheckToggled {
+                                    block: index,
+                                    checked: !on,
+                                });
+                            }),
+                        )),
+                );
+            }
+        }
+        // The handle at the bottom, a hint that the strip can be dragged.
+        let grip = h_flex()
+            .absolute()
+            .bottom(px(8.0))
+            .left(px((STRIP_WIDTH - 22.0) / 2.0))
+            .w(px(22.0))
+            .h(px(14.0))
+            .justify_center()
+            .items_center()
+            .rounded(px(4.0))
+            .bg(palette.raised)
+            .border_1()
+            .border_color(palette.border_strong)
+            .text_color(palette.fg_subtle)
+            .child(Icon::new(IconName::GripVertical).size(px(11.0)));
         div()
             .id("compare-strip")
             .relative()
@@ -525,8 +679,12 @@ impl CompareView {
             .border_l_1()
             .border_r_1()
             .border_color(palette.border)
+            .font_family(mono)
             .child(painter)
+            .children(numbers)
             .children(buttons)
+            .children(checks)
+            .child(grip)
             .into_any_element()
     }
 
@@ -719,13 +877,6 @@ struct BlockShape {
     right: (f32, f32),
 }
 
-impl BlockShape {
-    /// The y where the block's button is centered: the middle of its two sides.
-    fn middle(&self) -> f32 {
-        (self.left.0 + self.left.1 + self.right.0 + self.right.1) / 4.0
-    }
-}
-
 /// The color of a block: blue when modified, green when added, red when removed.
 fn kind_color(kind: BlockKind, palette: &Palette) -> Hsla {
     match kind {
@@ -744,12 +895,27 @@ fn paint_strip(
     palette: &Palette,
     window: &mut Window,
 ) {
-    let (x0, x1) = (bounds.left(), bounds.right());
+    let (x0, x1) = (
+        bounds.left() + px(BAND_LEFT),
+        bounds.left() + px(BAND_RIGHT),
+    );
     let mid = (x0 + x1) / 2.0;
     let y = |offset: f32| bounds.top() + px(offset);
     for (index, shape) in shapes.iter().enumerate() {
         let color = kind_color(shape.kind, palette);
         let strong = index == current;
+        // The lines' backgrounds go on under the numbers, up to the band.
+        for ((top, bottom), from, to) in [
+            (shape.left, bounds.left(), x0),
+            (shape.right, x1, bounds.right()),
+        ] {
+            if bottom - top >= 1.0 {
+                window.paint_quad(fill(
+                    Bounds::from_corners(point(from, y(top)), point(to, y(bottom))),
+                    color.opacity(LINE_ALPHA),
+                ));
+            }
+        }
         // A side with no lines: a thin band, so the shape still shows where they would go.
         let widen = |(top, bottom): (f32, f32)| match bottom - top < 2.0 {
             true => (top - 1.0, top + 1.0),

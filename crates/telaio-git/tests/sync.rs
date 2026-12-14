@@ -166,6 +166,72 @@ fn commit_only_takes_what_is_staged_and_fails_when_empty() {
 }
 
 #[test]
+fn commit_selection_takes_only_the_selection_and_ignores_the_index() {
+    let Some(git) = git() else { return };
+    let (dir, repo) = new_repo(&git);
+    commit_file(&repo, &dir, "a.txt", "one\ntwo\nthree\n", "first");
+    commit_file(&repo, &dir, "b.txt", "b\n", "second");
+    // a.txt with two changes, b.txt staged but not selected, c.txt new.
+    write(&dir, "a.txt", "ONE\ntwo\nTHREE\n");
+    write(&dir, "b.txt", "B\n");
+    repo.stage(&["b.txt".to_string()]).expect("stage");
+    write(&dir, "c.txt", "c\n");
+    repo.commit_selection(
+        &[
+            telaio_git::CommitPart::Content {
+                path: "a.txt".into(),
+                text: b"ONE\ntwo\nthree\n".to_vec(),
+            },
+            telaio_git::CommitPart::Whole("c.txt".into()),
+        ],
+        "partial",
+        false,
+    )
+    .expect("commit");
+    let head = |path: &str| {
+        let output = Command::new(git.path())
+            .args(["show", &format!("HEAD:{path}")])
+            .current_dir(dir.path())
+            .output()
+            .expect("git runs");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    assert_eq!(head("a.txt"), "ONE\ntwo\nthree\n");
+    assert_eq!(head("b.txt"), "b\n");
+    assert_eq!(head("c.txt"), "c\n");
+    // The work tree is untouched; a.txt keeps its other change, unstaged.
+    assert_eq!(
+        fs::read_to_string(dir.path().join("a.txt")).expect("read"),
+        "ONE\ntwo\nTHREE\n"
+    );
+    let status = repo.status().expect("status");
+    let a = status
+        .entries
+        .iter()
+        .find(|e| e.path == "a.txt")
+        .expect("a");
+    assert_eq!(a.index, telaio_git::Change::Unmodified);
+    assert!(status.entries.iter().all(|e| e.path != "c.txt"));
+    // b.txt is still staged, as it was.
+    let b = status
+        .entries
+        .iter()
+        .find(|e| e.path == "b.txt")
+        .expect("b");
+    assert_eq!(b.index, telaio_git::Change::Modified);
+    // The temporary index is gone.
+    assert!(!dir.path().join(".git/telaio-commit-index").exists());
+
+    // Amend with nothing selected only rewords.
+    repo.commit_selection(&[], "reworded", true).expect("amend");
+    assert_eq!(
+        repo.last_commit_message().expect("message").as_deref(),
+        Some("reworded")
+    );
+    assert_eq!(head("a.txt"), "ONE\ntwo\nthree\n");
+}
+
+#[test]
 fn push_target_and_first_push_sets_upstream() {
     let Some(git) = git() else { return };
     let (_dir, repo, _origin) = with_origin(&git);

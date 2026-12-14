@@ -199,6 +199,56 @@ pub fn revert_edit(left: &str, right: &str, block: &Block) -> (Range<usize>, Str
     (new, lines)
 }
 
+/// A key for `block` that survives edits elsewhere in the texts: a hash of its lines on both
+/// sides. The app keeps the blocks chosen for a commit by their keys (ted #151).
+pub fn block_key(left: &str, right: &str, block: &Block) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let (left_starts, right_starts) = (line_starts(left), line_starts(right));
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    left[byte_range(&left_starts, &block.left)].hash(&mut hasher);
+    0xffu8.hash(&mut hasher);
+    right[byte_range(&right_starts, &block.right)].hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The keys of `blocks`, in order.
+pub fn block_keys(left: &str, right: &str, blocks: &[Block]) -> Vec<u64> {
+    blocks
+        .iter()
+        .map(|block| block_key(left, right, block))
+        .collect()
+}
+
+/// `left` with the blocks for which `take` is true as they are in `right`, and the others as
+/// they are in `left`: the content of a file with only some of its changes (ted #151).
+pub fn apply_blocks(
+    left: &str,
+    right: &str,
+    blocks: &[Block],
+    mut take: impl FnMut(usize) -> bool,
+) -> String {
+    let (left_starts, right_starts) = (line_starts(left), line_starts(right));
+    let mut out = String::with_capacity(left.len().max(right.len()));
+    let mut at = 0;
+    for (index, block) in blocks.iter().enumerate() {
+        let old = byte_range(&left_starts, &block.left);
+        out.push_str(&left[at..old.start]);
+        if take(index) {
+            let new = &right[byte_range(&right_starts, &block.right)];
+            out.push_str(new);
+            // The last line of the right side, without its break, put before more lines.
+            if old.end < left.len() && !new.is_empty() && !new.ends_with('\n') {
+                out.push('\n');
+            }
+        } else {
+            out.push_str(&left[old.clone()]);
+        }
+        at = old.end;
+    }
+    out.push_str(&left[at..]);
+    out
+}
+
 /// `right` with the lines of `block` put back as they are in `left`.
 #[cfg(test)]
 fn revert(left: &str, right: &str, block: &Block) -> String {
@@ -210,6 +260,42 @@ fn revert(left: &str, right: &str, block: &Block) -> String {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn applying_some_blocks_takes_only_those() {
+        let left = "a\nb\nc\nd\ne\n";
+        let right = "a\nB\nB2\nc\ne\nf\n";
+        let found = blocks(left, right);
+        assert_eq!(apply_blocks(left, right, &found, |_| true), right);
+        assert_eq!(apply_blocks(left, right, &found, |_| false), left);
+        assert_eq!(
+            apply_blocks(left, right, &found, |i| i == 0),
+            "a\nB\nB2\nc\nd\ne\n"
+        );
+        assert_eq!(
+            apply_blocks(left, right, &found, |i| i == 1),
+            "a\nb\nc\ne\n"
+        );
+        assert_eq!(
+            apply_blocks(left, right, &found, |i| i == 2),
+            "a\nb\nc\nd\ne\nf\n"
+        );
+        // Without final breaks.
+        let (left, right) = ("a\nb", "a\nB");
+        let found = blocks(left, right);
+        assert_eq!(apply_blocks(left, right, &found, |_| true), right);
+    }
+
+    #[test]
+    fn a_block_keeps_its_key_when_other_lines_change() {
+        let left = "a\nb\nc\nd\n";
+        let first = blocks(left, "a\nB\nc\nd\n");
+        let key = block_key(left, "a\nB\nc\nd\n", &first[0]);
+        let right = "a\nB\nc\nD\n";
+        let second = blocks(left, right);
+        assert_eq!(block_keys(left, right, &second)[0], key);
+        assert_ne!(block_keys(left, right, &second)[1], key);
+    }
 
     fn numbered(count: usize) -> String {
         (1..=count).map(|line| format!("line {line}\n")).collect()

@@ -46,14 +46,15 @@ impl Runner {
     }
 
     /// The command that runs git with `args` in `cwd`, before the shared options and
-    /// environment are added.
-    fn command(&self, cwd: Option<&Path>) -> Command {
+    /// environment are added. `env` is set for git alone.
+    fn command(&self, cwd: Option<&Path>, env: &[(&str, &str)]) -> Command {
         match self {
             Runner::Native(path) => {
                 let mut cmd = Command::new(path);
                 if let Some(cwd) = cwd {
                     cmd.current_dir(cwd);
                 }
+                cmd.envs(env.iter().copied());
                 cmd
             }
             Runner::Wsl {
@@ -77,8 +78,9 @@ impl Runner {
                     "LANGUAGE",
                     "GIT_TERMINAL_PROMPT=0",
                     "LC_MESSAGES=C",
-                    program.as_str(),
                 ]);
+                cmd.args(env.iter().map(|(name, value)| format!("{name}={value}")));
+                cmd.arg(program.as_str());
                 cmd
             }
         }
@@ -111,6 +113,19 @@ pub(crate) fn run_with(
     stdin: Option<&[u8]>,
     ok_codes: &[i32],
 ) -> Result<Vec<u8>, GitError> {
+    run_with_env(git, cwd, args, stdin, ok_codes, &[])
+}
+
+/// Like [`run_with`], with `env` set for git (`GIT_INDEX_FILE`). Under WSL such a command never
+/// goes through the long-lived session, which cannot set the environment of one command.
+pub(crate) fn run_with_env(
+    git: &Runner,
+    cwd: Option<&Path>,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+    ok_codes: &[i32],
+    env: &[(&str, &str)],
+) -> Result<Vec<u8>, GitError> {
     let mut full_args = vec![
         "-c",
         "core.quotepath=false",
@@ -122,14 +137,18 @@ pub(crate) fn run_with(
     let started = Instant::now();
     // Under WSL, through a long-lived `wsl.exe` (see `wsl_session`), unless the request never
     // reached it: then the command did not run, and runs with a one-off `wsl.exe` instead.
-    let output = match wsl_session::run_for(git, cwd, &full_args, stdin) {
+    let session = match env.is_empty() {
+        true => wsl_session::run_for(git, cwd, &full_args, stdin),
+        false => None,
+    };
+    let output = match session {
         Some(Ok(output)) => output,
         Some(Err(SessionError::Lost(error))) => return Err(GitError::Spawn(error)),
         Some(Err(SessionError::NotSent(error))) => {
             log::debug!("git: WSL session unavailable ({error}), running {command} on its own");
-            spawn(git, cwd, &full_args, stdin)?
+            spawn(git, cwd, &full_args, stdin, env)?
         }
-        None => spawn(git, cwd, &full_args, stdin)?,
+        None => spawn(git, cwd, &full_args, stdin, env)?,
     };
     log::debug!("{command} ({} ms)", started.elapsed().as_millis());
 
@@ -152,8 +171,9 @@ fn spawn(
     cwd: Option<&Path>,
     args: &[&str],
     stdin: Option<&[u8]>,
+    env: &[(&str, &str)],
 ) -> Result<Output, GitError> {
-    let mut cmd = git.command(cwd);
+    let mut cmd = git.command(cwd, env);
     cmd.args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_MESSAGES", "C")

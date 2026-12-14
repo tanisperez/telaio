@@ -181,8 +181,22 @@ impl Repo {
         run_with(&self.git.runner, Some(&self.root), args, stdin, ok_codes)
     }
 
+    /// Runs git with `env` set for it, `stdin` as its input.
+    pub(crate) fn run_env(
+        &self,
+        args: &[&str],
+        stdin: Option<&[u8]>,
+        env: &[(&str, &str)],
+    ) -> Result<Vec<u8>, GitError> {
+        crate::run::run_with_env(&self.git.runner, Some(&self.root), args, stdin, &[], env)
+    }
+
     /// Runs `git <command...> -- <paths>`.
-    fn run_with_paths(&self, command: &[&str], paths: &[String]) -> Result<(), GitError> {
+    pub(crate) fn run_with_paths(
+        &self,
+        command: &[&str],
+        paths: &[String],
+    ) -> Result<(), GitError> {
         let mut args: Vec<&str> = command.to_vec();
         args.push("--");
         args.extend(paths.iter().map(String::as_str));
