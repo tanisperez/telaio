@@ -27,6 +27,7 @@ use std::rc::Rc;
 
 use telaio_text::{EditKind, Position, SearchQuery, Selection};
 
+use super::change_panel::ChangePanel;
 use super::completion::{CompletionMenu, CompletionProvider, CompletionTrigger, ShowCompletion};
 use crate::metrics::{
     EDITOR_GUTTER_PADDING, EDITOR_GUTTER_RIGHT, EDITOR_SCROLLBAR_WIDTH, EDITOR_TEXT_PADDING,
@@ -469,6 +470,11 @@ pub struct EditorView {
     pub(crate) completion_provider: Option<(CompletionProvider, CompletionTrigger)>,
     /// The open autocompletion menu.
     pub(crate) completion: Option<CompletionMenu>,
+    /// The open panel of a git change (ted #150).
+    pub(crate) change_panel: Option<ChangePanel>,
+    /// Where that panel goes: under its change, as wide as the text. `None` while the change is
+    /// off screen.
+    pub(crate) change_anchor: Option<Bounds<Pixels>>,
     /// The names of the tag under the cursor and of its pair, under the text version and the
     /// cursor offset they were found for (ted #112).
     tag_cache: Option<TagCache>,
@@ -517,6 +523,9 @@ pub enum EditorEvent {
     /// The user changed the text: typing, paste, cut, undo, a line action, a replace. Not sent
     /// for [`EditorView::set_text`], which the app calls itself.
     Changed,
+    /// The change panel's Show diff, for the change that starts at `line` (0 based): the app
+    /// opens its comparer there (ted #150).
+    ShowDiff { line: usize },
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -573,6 +582,8 @@ impl EditorView {
             hover: None,
             completion_provider: None,
             completion: None,
+            change_panel: None,
+            change_anchor: None,
             tag_cache: None,
             occurrences: Occurrences::default(),
             cursor_anchor: None,
@@ -777,6 +788,8 @@ impl EditorView {
         let version = self.state.buffer.version();
         if version != self.notified_version {
             self.notified_version = version;
+            // The marks no longer match the text: their panel goes.
+            self.change_panel = None;
             cx.emit(EditorEvent::Changed);
         }
     }
@@ -1225,9 +1238,9 @@ impl Render for EditorView {
                     this.edit(cx, |state| state.move_lines(false))
                 }))
                 .on_action(cx.listener(|this, _: &CollapseCursors, window, cx| {
-                    // Escape closes, in order: the autocompletion menu, the extra cursors, the
-                    // find bar.
-                    if this.close_completion(cx) {
+                    // Escape closes, in order: the autocompletion menu, the change panel, the
+                    // extra cursors, the find bar.
+                    if this.close_completion(cx) || this.close_change_panel(cx) {
                         return;
                     }
                     if this.state.collapse_cursors() {
@@ -1265,7 +1278,11 @@ impl Render for EditorView {
             entries.render(menu.action_context(focus), window, cx)
         });
         let completion = self.render_completion(cx);
-        let editor = editor.children(tooltip).children(completion);
+        let change = self.render_change_panel(window, cx);
+        let editor = editor
+            .children(tooltip)
+            .children(completion)
+            .children(change);
         self.with_find_bar(editor, cx)
     }
 }
@@ -1511,8 +1528,9 @@ pub struct EditorLayout {
     line_height: Pixels,
     /// The line numbers and the top of their rows, relative to the top of the editor.
     numbers: Vec<(Pixels, ShapedLine)>,
-    /// The git change marks of the visible lines, in the gutter.
-    git_marks: Vec<(Bounds<Pixels>, Hsla)>,
+    /// The git change marks of the visible lines, in the gutter, with the index of each in the
+    /// marks and whether its panel is open.
+    git_marks: Vec<(Bounds<Pixels>, Hsla, usize, bool)>,
     /// The chevrons of the blocks on screen.
     fold_chevrons: Vec<FoldChevron>,
     /// The markers after the folded lines, which unfold them on click.
@@ -2139,11 +2157,30 @@ impl Element for EditorElement {
 
             // The git change marks, only while the text is the one they were computed for.
             let mut git_marks = Vec::new();
+            let open_change = editor.change_panel.as_ref().map(|panel| panel.index);
+            let mut change_anchor = None;
+            let state = &mut editor.state;
             if let Some(marks) = &state.git_marks
                 && marks.version == state.buffer.version()
             {
                 let x = gutter.left() + px(GIT_MARK_LEFT);
-                for mark in marks.on_lines(lines.clone()) {
+                // The panel of a change goes under its last line (a deletion: where the lines
+                // were), while that is on screen.
+                if let Some(mark) = open_change.and_then(|index| marks.marks.get(index))
+                    && mark.lines.start >= lines.start
+                    && mark.lines.start <= lines.end
+                    && !state.folds.hides_all(mark.lines.clone())
+                {
+                    let y = match mark.kind {
+                        MarkKind::Deleted => row_top(mark.lines.start),
+                        _ => line_span(mark.lines.end.saturating_sub(1).max(mark.lines.start)).1,
+                    };
+                    change_anchor = Some(Bounds::new(
+                        point(gutter.right(), y),
+                        size(bounds.right() - gutter.right(), px(0.0)),
+                    ));
+                }
+                for (index, mark) in marks.on_lines_indexed(lines.clone()) {
                     if state.folds.hides_all(mark.lines.clone()) {
                         continue;
                     }
@@ -2181,9 +2218,26 @@ impl Element for EditorElement {
                     } else {
                         GIT_MARK_WIDTH
                     };
-                    git_marks.push((Bounds::new(point(x, top), size(px(width), height)), color));
+                    git_marks.push((
+                        Bounds::new(point(x, top), size(px(width), height)),
+                        color,
+                        index,
+                        open_change == Some(index),
+                    ));
                 }
             }
+            if editor.change_anchor != change_anchor {
+                editor.change_anchor = change_anchor;
+                // Known only now, after the layout: draw the panel in the next frame. A notify
+                // during the draw would be dropped, so it waits for the draw to end.
+                if editor.change_panel.is_some() {
+                    let this = cx.entity().downgrade();
+                    cx.defer(move |cx| {
+                        let _ = this.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            }
+            let state = &mut editor.state;
 
             let minimap = minimap_area.map(|area| {
                 let layout = MinimapLayout::new(EditorMeasures {
@@ -2609,7 +2663,13 @@ impl Element for EditorElement {
             if let Some(border) = layout.gutter_border {
                 window.paint_quad(fill(border, palette.border));
             }
-            for (rect, color) in &layout.git_marks {
+            for (rect, color, _, open) in &layout.git_marks {
+                // The mark of the open panel carries a halo.
+                if *open {
+                    window.paint_quad(
+                        fill(rect.dilate(px(2.0)), color.opacity(0.35)).corner_radii(px(2.0)),
+                    );
+                }
                 window.paint_quad(fill(*rect, *color));
             }
             for (y, number) in &layout.numbers {
@@ -2724,6 +2784,21 @@ impl EditorElement {
                     .map(|marker| (marker.bounds, marker.line)),
             )
             .collect();
+        // What a click on a git change mark opens: the mark, widened to the gutter's edge and
+        // to an easy height (ted #150).
+        let change_targets: Vec<(Bounds<Pixels>, usize)> = layout
+            .git_marks
+            .iter()
+            .map(|(rect, _, index, _)| {
+                let left = layout.gutter.left();
+                let top = rect.top() - px(2.0);
+                let bottom = rect.bottom().max(rect.top() + px(4.0)) + px(2.0);
+                (
+                    Bounds::from_corners(point(left, top), point(rect.right() + px(3.0), bottom)),
+                    *index,
+                )
+            })
+            .collect();
 
         let editor = self.editor.clone();
         let wheel_hitbox = hitbox.clone();
@@ -2813,9 +2888,27 @@ impl EditorElement {
             if !phase.bubble() || event.button != MouseButton::Left || !hitbox.is_hovered(window) {
                 return;
             }
+            if let Some((_, index)) = change_targets
+                .iter()
+                .find(|(bounds, _)| bounds.contains(&event.position))
+            {
+                editor.update(cx, |editor, cx| {
+                    editor.hover = None;
+                    editor.close_completion(cx);
+                    let open = editor.change_panel.as_ref().map(|panel| panel.index);
+                    if open == Some(*index) {
+                        editor.close_change_panel(cx);
+                    } else {
+                        editor.open_change_panel(*index, cx);
+                    }
+                });
+                cx.stop_propagation();
+                return;
+            }
             editor.update(cx, |editor, cx| {
                 editor.hover = None;
                 editor.close_completion(cx);
+                editor.close_change_panel(cx);
             });
             if let Some(minimap) = minimap
                 && minimap.area.contains(&event.position)

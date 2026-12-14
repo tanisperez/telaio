@@ -126,3 +126,33 @@ _version: 2
   es: "Ir a línea"
   gl: "Ir á liña"
   it: "Vai alla riga"
+"telaio_editor.change.revert":
+  en: "Revert"
+  es: "Revertir"
+  gl: "Reverter"
+  it: "Ripristina"
+"telaio_editor.change.show_diff":
+  en: "Show diff"
+  es: "Ver diff"
+  gl: "Ver diff"
+  it: "Mostra diff"
+"telaio_editor.change.copy_original":
+  en: "Copy original"
+  es: "Copiar original"
+  gl: "Copiar orixinal"
+  it: "Copia originale"
+"telaio_editor.change.counter":
+  en: "%{current} of %{total}"
+  es: "%{current} de %{total}"
+  gl: "%{current} de %{total}"
+  it: "%{current} di %{total}"
+"telaio_editor.change.added_one":
+  en: "1 new line. Revert deletes it."
+  es: "1 línea nueva. Revertir la borra."
+  gl: "1 liña nova. Reverter bórraa."
+  it: "1 riga nuova. Ripristina la elimina."
+"telaio_editor.change.added":
+  en: "%{count} new lines. Revert deletes them."
+  es: "%{count} líneas nuevas. Revertir las borra."
+  gl: "%{count} liñas novas. Reverter bórraas."
+  it: "%{count} righe nuove. Ripristina le elimina."
