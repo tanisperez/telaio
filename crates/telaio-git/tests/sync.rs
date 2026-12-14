@@ -232,6 +232,21 @@ fn commit_selection_takes_only_the_selection_and_ignores_the_index() {
 }
 
 #[test]
+fn ignored_dirs_lists_folders_ignored_by_a_pattern_or_whole() {
+    let Some(git) = git() else { return };
+    let (dir, repo) = new_repo(&git);
+    write(&dir, ".gitignore", "/target/\n/.cargo/config.toml\n*.log\n");
+    write(&dir, "target/debug/app", "x");
+    write(&dir, ".cargo/config.toml", "x");
+    write(&dir, "logs/a.log", "x");
+    write(&dir, "src/a.log", "x");
+    write(&dir, "src/main.rs", "x");
+    let mut dirs = repo.ignored_dirs().expect("ignored");
+    dirs.sort();
+    assert_eq!(dirs, vec![".cargo", "logs", "target"]);
+}
+
+#[test]
 fn push_target_and_first_push_sets_upstream() {
     let Some(git) = git() else { return };
     let (_dir, repo, _origin) = with_origin(&git);

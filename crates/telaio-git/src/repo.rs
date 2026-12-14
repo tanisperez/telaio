@@ -224,6 +224,30 @@ impl Repo {
         parse_status(&self.run(&args)?)
     }
 
+    /// The folders git ignores whole, relative to the root and without their final `/`: those a
+    /// pattern ignores and those whose every file is ignored (`.cargo/` with only
+    /// `.cargo/config.toml` in the `.gitignore`), as `git status --ignored` shows them. Git does
+    /// not go into a folder a pattern ignores, so a big `target/` costs nothing.
+    pub fn ignored_dirs(&self) -> Result<Vec<String>, GitError> {
+        let output = self.run(&[
+            "ls-files",
+            "-z",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "--no-empty-directory",
+        ])?;
+        Ok(output
+            .split(|byte| *byte == 0)
+            .filter_map(|entry| {
+                let entry = String::from_utf8_lossy(entry);
+                entry.strip_suffix('/').map(str::to_string)
+            })
+            .filter(|dir| !dir.is_empty())
+            .collect())
+    }
+
     /// Stages every change (additions, edits and deletions) under `paths`, relative to the root.
     pub fn stage(&self, paths: &[String]) -> Result<(), GitError> {
         if paths.is_empty() {
