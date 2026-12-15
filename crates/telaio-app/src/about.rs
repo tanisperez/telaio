@@ -1,4 +1,4 @@
-//! The header of an About pane: the logo square with the app's initial, the name, the version and
+//! The header of an About pane: the logo square with the app's initial, or the app's own logo, the name, the version and
 //! platform, the line crediting telaio with a link to it, and the release notes and GitHub
 //! buttons. Everything the pane shows below it (updates, install source) is the app's own.
 
@@ -23,26 +23,42 @@ pub fn header(
     palette: &Palette,
     mono_font_family: &SharedString,
 ) -> AnyElement {
+    let initial: String = identity.name.chars().take(1).collect();
+    let logo = div()
+        .flex_none()
+        .size(px(LOGO_SIZE))
+        .rounded(px(11.0))
+        .bg(palette.accent)
+        .text_color(palette.accent_fg)
+        .text_size(px(22.0))
+        .font_weight(FontWeight::BOLD)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(initial)
+        .into_any_element();
+    header_with_logo(identity, platform, palette, mono_font_family, logo)
+}
+
+/// The side of the logo of the About header, in logical pixels: an app that draws its own icon
+/// with [`header_with_logo`] draws it this size.
+pub const LOGO_SIZE: f32 = 44.0;
+
+/// [`header`] with the app's own `logo`, such as its icon [`LOGO_SIZE`] pixels square, in place
+/// of the square with its initial.
+pub fn header_with_logo(
+    identity: &AppIdentity,
+    platform: &str,
+    palette: &Palette,
+    mono_font_family: &SharedString,
+    logo: AnyElement,
+) -> AnyElement {
     let notes_url = identity.release_notes_url();
     let repository = identity.repository;
-    let initial: String = identity.name.chars().take(1).collect();
     h_flex()
         .items_center()
         .gap(px(14.0))
-        .child(
-            div()
-                .flex_none()
-                .size(px(44.0))
-                .rounded(px(11.0))
-                .bg(palette.accent)
-                .text_color(palette.accent_fg)
-                .text_size(px(22.0))
-                .font_weight(FontWeight::BOLD)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(initial),
-        )
+        .child(logo)
         .child(
             v_flex()
                 .flex_1()
