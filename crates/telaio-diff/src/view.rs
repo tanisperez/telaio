@@ -764,17 +764,17 @@ impl Render for CompareView {
                 (false, false) => self.labels.right.detail.clone(),
             }
         };
-        // The left side's width from the row's width in the last frame; halves until it is known.
-        let left_width = self.row_bounds.get().map(|bounds| {
-            let sides = (f32::from(bounds.size.width) - STRIP_WIDTH - MARKS_WIDTH).max(0.0);
-            px(sides * self.split)
-        });
-        let side_name = |label: &SideLabel, detail: SharedString, width: Option<Pixels>| {
-            h_flex()
-                .map(|cell| match width {
-                    Some(width) => cell.flex_none().w(width),
-                    None => cell.flex_1(),
-                })
+        // The sides share the row's width less the strip and the marks by flex ratios, laid out in
+        // the same frame the row changes width (ted #157): a width taken from the last frame's
+        // row lagged a frame, or more when nothing else repainted, when the row narrowed.
+        let split = self.split;
+        let share = move |cell: Div, left: bool| {
+            cell.flex_basis(px(0.0))
+                .flex_grow(if left { split } else { 1.0 - split })
+                .flex_shrink_1()
+        };
+        let side_name = |label: &SideLabel, detail: SharedString, left: bool| {
+            share(h_flex(), left)
                 .min_w_0()
                 .gap_2()
                 .px_3()
@@ -809,10 +809,10 @@ impl Render for CompareView {
             .child(side_name(
                 &self.labels.left,
                 self.labels.left.detail.clone(),
-                left_width,
+                true,
             ))
             .child(div().flex_none().w(px(STRIP_WIDTH)))
-            .child(side_name(&self.labels.right, right_detail, None))
+            .child(side_name(&self.labels.right, right_detail, false))
             .child(div().flex_none().w(px(MARKS_WIDTH)));
 
         let strip = self.render_strip(&shapes, &palette, cx);
@@ -821,10 +821,6 @@ impl Render for CompareView {
         let measure = canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {})
             .absolute()
             .inset_0();
-        let left_pane = match left_width {
-            Some(width) => div().flex_none().w(width),
-            None => div().flex_1(),
-        };
         // While the strip is dragged, a layer over the row follows the pointer and ends the drag.
         // The second press of a double click lands on it too.
         let drag = self.split_drag.then(|| {
@@ -860,9 +856,9 @@ impl Render for CompareView {
                 .flex_1()
                 .min_h_0()
                 .child(measure)
-                .child(left_pane.min_w_0().h_full().child(self.left.clone()))
+                .child(share(div(), true).min_w_0().h_full().child(self.left.clone()))
                 .child(strip)
-                .child(div().flex_1().min_w_0().h_full().child(self.right.clone()))
+                .child(share(div(), false).min_w_0().h_full().child(self.right.clone()))
                 .child(marks)
                 .children(drag),
         )
