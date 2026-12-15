@@ -139,6 +139,8 @@ pub struct CompareView {
     /// The share of the sides' width the left one takes, moved by dragging the strip.
     split: f32,
     split_drag: bool,
+    /// Whether the pointer is over the strip, for its grip.
+    strip_hovered: bool,
     /// The row of the two sides, the strip and the marks in the last frame.
     row_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The strip's height and the marks' bounds in the last frame.
@@ -224,6 +226,7 @@ impl CompareView {
             seen: (0.0, 0.0),
             split: 0.5,
             split_drag: false,
+            strip_hovered: false,
             row_bounds: Rc::default(),
             strip_height: Rc::new(Cell::new(0.0)),
             marks_bounds: Rc::default(),
@@ -542,6 +545,7 @@ impl CompareView {
         &self,
         shapes: &[BlockShape],
         palette: &Palette,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let current = self.current;
@@ -641,21 +645,10 @@ impl CompareView {
                 );
             }
         }
-        // The handle at the bottom, a hint that the strip can be dragged.
-        let grip = h_flex()
-            .absolute()
-            .bottom(px(8.0))
-            .left(px((STRIP_WIDTH - 22.0) / 2.0))
-            .w(px(22.0))
-            .h(px(14.0))
-            .justify_center()
-            .items_center()
-            .rounded(px(4.0))
-            .bg(palette.raised)
-            .border_1()
-            .border_color(palette.border_strong)
-            .text_color(palette.fg_subtle)
-            .child(Icon::new(IconName::GripVertical).size(px(11.0)));
+        // The grip at the bottom, a hint that the strip can be dragged: the pill of the resize
+        // handles of gpui-kit (Postino's splitters), growing as the strip is hovered and dragged
+        // (ted #161).
+        let grip = render_grip(self.split_drag, self.strip_hovered, window, cx);
         div()
             .id("compare-strip")
             .relative()
@@ -664,6 +657,12 @@ impl CompareView {
             .h_full()
             .overflow_hidden()
             .cursor(CursorStyle::ResizeLeftRight)
+            .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
+                if view.strip_hovered != *hovered {
+                    view.strip_hovered = *hovered;
+                    cx.notify();
+                }
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, _, cx| {
@@ -750,7 +749,7 @@ impl CompareView {
 }
 
 impl Render for CompareView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.scroll_pending) {
             self.show_current(cx);
         }
@@ -815,7 +814,7 @@ impl Render for CompareView {
             .child(side_name(&self.labels.right, right_detail, false))
             .child(div().flex_none().w(px(MARKS_WIDTH)));
 
-        let strip = self.render_strip(&shapes, &palette, cx);
+        let strip = self.render_strip(&shapes, &palette, window, cx);
         let marks = self.render_marks(&palette, cx);
         let cell = self.row_bounds.clone();
         let measure = canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {})
@@ -856,13 +855,60 @@ impl Render for CompareView {
                 .flex_1()
                 .min_h_0()
                 .child(measure)
-                .child(share(div(), true).min_w_0().h_full().child(self.left.clone()))
+                .child(
+                    share(div(), true)
+                        .min_w_0()
+                        .h_full()
+                        .child(self.left.clone()),
+                )
                 .child(strip)
-                .child(share(div(), false).min_w_0().h_full().child(self.right.clone()))
+                .child(
+                    share(div(), false)
+                        .min_w_0()
+                        .h_full()
+                        .child(self.right.clone()),
+                )
                 .child(marks)
                 .children(drag),
         )
     }
+}
+
+/// How long the grip's pill is and how solid: at rest, hovered and dragged, as the resize
+/// handles of gpui-kit.
+fn grip_look(dragging: bool, hovered: bool) -> (f32, f32) {
+    match (dragging, hovered) {
+        (true, _) => (44.0, 0.9),
+        (false, true) => (20.0, 0.5),
+        (false, false) => (14.0, 0.3),
+    }
+}
+
+/// The pill at the bottom of the strip, centered, animated with the theme's motion.
+fn render_grip(dragging: bool, hovered: bool, window: &mut Window, cx: &mut App) -> AnyElement {
+    const THICKNESS: f32 = 3.0;
+    let (target_length, target_opacity) = grip_look(dragging, hovered);
+    let motion = cx.theme().motion_tokens();
+    let policy = base::Transition::new(motion.duration_fast).easing(motion.easing_move.clone());
+    let length = base::transition(
+        "compare-grip-length",
+        px(target_length),
+        policy.clone(),
+        window,
+        cx,
+    );
+    let opacity = base::transition("compare-grip-opacity", target_opacity, policy, window, cx)
+        .clamp(0.0, 1.0);
+    div()
+        .absolute()
+        .bottom(px(8.0))
+        .left(px((STRIP_WIDTH - THICKNESS) / 2.0))
+        .w(px(THICKNESS))
+        .h(length)
+        .rounded(cx.theme().radius_full())
+        .bg(cx.theme().muted_foreground)
+        .opacity(opacity)
+        .into_any_element()
 }
 
 /// Where a block is drawn in the strip.
