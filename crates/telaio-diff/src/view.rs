@@ -55,9 +55,15 @@ const STRIP_BUTTON: f32 = 18.0;
 const MIN_MARK: f32 = 3.0;
 /// The least share of the width a side keeps when the strip is dragged.
 const MIN_SPLIT: f32 = 0.15;
-/// How strong the background of a changed line is, and of its changed words.
-const LINE_ALPHA: f32 = 0.14;
-const WORD_ALPHA: f32 = 0.38;
+/// How strong the tint of a block is, the same in both editors, the strip's numbers and its band
+/// (ted #158): of any block, of the current one, of a changed word, and of the line that marks a
+/// side with no lines.
+const LINE_ALPHA: f32 = 0.12;
+const CURRENT_ALPHA: f32 = 0.20;
+const WORD_ALPHA: f32 = 0.30;
+const EMPTY_ALPHA: f32 = 0.70;
+/// The bar that marks the current block on the inner edge of each side.
+const CURRENT_BAR: f32 = 2.0;
 /// How far from the top of the editor a block lands when it becomes the current one, as a share
 /// of the editor's height.
 const LAND_SHARE: f32 = 0.3;
@@ -139,6 +145,8 @@ pub struct CompareView {
     /// The share of the sides' width the left one takes, moved by dragging the strip.
     split: f32,
     split_drag: bool,
+    /// The blocks and the current one the editors' line backgrounds were painted for.
+    lines_painted: Option<(usize, usize)>,
     /// Whether the pointer is over the strip, for its grip.
     strip_hovered: bool,
     /// The row of the two sides, the strip and the marks in the last frame.
@@ -226,6 +234,7 @@ impl CompareView {
             seen: (0.0, 0.0),
             split: 0.5,
             split_drag: false,
+            lines_painted: None,
             strip_hovered: false,
             row_bounds: Rc::default(),
             strip_height: Rc::new(Cell::new(0.0)),
@@ -359,7 +368,7 @@ impl CompareView {
                     return;
                 }
                 let (blocks, (left_words, right_words), keys) = result;
-                view.paint(&blocks, left_words, right_words, cx);
+                view.paint_words(left_words, right_words, cx);
                 view.current = view.current.min(blocks.len().saturating_sub(1));
                 // Checks of the old blocks would land on the wrong ones: the app sends new ones.
                 if view
@@ -377,28 +386,14 @@ impl CompareView {
         }));
     }
 
-    /// Sets the line backgrounds and the changed words of both editors.
-    fn paint(
+    /// Sets the changed words of both editors, in the tint of a modified block.
+    fn paint_words(
         &self,
-        blocks: &[Block],
         left_words: Vec<Range<usize>>,
         right_words: Vec<Range<usize>>,
         cx: &mut Context<Self>,
     ) {
         let palette = cx.palette();
-        let backgrounds = |right: bool| -> Vec<(Range<usize>, Hsla)> {
-            blocks
-                .iter()
-                .map(|block| {
-                    let lines = if right { &block.right } else { &block.left };
-                    (
-                        lines.clone(),
-                        kind_color(block.kind(), &palette).opacity(LINE_ALPHA),
-                    )
-                })
-                .filter(|(lines, _)| !lines.is_empty())
-                .collect()
-        };
         let words = |ranges: Vec<Range<usize>>| -> Vec<Decoration> {
             ranges
                 .into_iter()
@@ -410,14 +405,48 @@ impl CompareView {
                 })
                 .collect()
         };
-        let (left_lines, right_lines) = (backgrounds(false), backgrounds(true));
         self.left.update(cx, |editor, cx| {
-            editor.set_line_backgrounds(left_lines, cx);
-            editor.set_decorations(words(left_words), cx);
+            editor.set_decorations(words(left_words), cx)
         });
         self.right.update(cx, |editor, cx| {
-            editor.set_line_backgrounds(right_lines, cx);
-            editor.set_decorations(words(right_words), cx);
+            editor.set_decorations(words(right_words), cx)
+        });
+    }
+
+    /// Sets the line backgrounds of both editors when the blocks or the current one changed since
+    /// the last time: the current block is tinted stronger, as in the strip.
+    fn paint_lines(&mut self, cx: &mut Context<Self>) {
+        let key = (Arc::as_ptr(&self.blocks) as usize, self.current);
+        if self.lines_painted == Some(key) {
+            return;
+        }
+        self.lines_painted = Some(key);
+        let palette = cx.palette();
+        let (blocks, current) = (self.blocks.clone(), self.current);
+        let backgrounds = |right: bool| -> Vec<(Range<usize>, Hsla)> {
+            blocks
+                .iter()
+                .enumerate()
+                .map(|(index, block)| {
+                    let lines = if right { &block.right } else { &block.left };
+                    let alpha = if index == current {
+                        CURRENT_ALPHA
+                    } else {
+                        LINE_ALPHA
+                    };
+                    (
+                        lines.clone(),
+                        kind_color(block.kind(), &palette).opacity(alpha),
+                    )
+                })
+                .filter(|(lines, _)| !lines.is_empty())
+                .collect()
+        };
+        let (left_lines, right_lines) = (backgrounds(false), backgrounds(true));
+        self.left
+            .update(cx, |editor, cx| editor.set_line_backgrounds(left_lines, cx));
+        self.right.update(cx, |editor, cx| {
+            editor.set_line_backgrounds(right_lines, cx)
         });
     }
 
@@ -753,6 +782,7 @@ impl Render for CompareView {
         if std::mem::take(&mut self.scroll_pending) {
             self.show_current(cx);
         }
+        self.paint_lines(cx);
         let palette = cx.palette();
         let shapes = self.geometry(cx);
         let right_detail = {
@@ -859,19 +889,43 @@ impl Render for CompareView {
                     share(div(), true)
                         .min_w_0()
                         .h_full()
-                        .child(self.left.clone()),
+                        .relative()
+                        .child(self.left.clone())
+                        .children(empty_marks(&shapes, false, &palette)),
                 )
                 .child(strip)
                 .child(
                     share(div(), false)
                         .min_w_0()
                         .h_full()
-                        .child(self.right.clone()),
+                        .relative()
+                        .child(self.right.clone())
+                        .children(empty_marks(&shapes, true, &palette)),
                 )
                 .child(marks)
                 .children(drag),
         )
     }
+}
+
+/// The 2 px lines over a side's editor where a block has no lines on that side (an addition on
+/// the left, a removal on the right), at the height the strip draws them (ted #158).
+fn empty_marks(shapes: &[BlockShape], right: bool, palette: &Palette) -> Vec<Div> {
+    shapes
+        .iter()
+        .filter_map(|shape| {
+            let (top, bottom) = if right { shape.right } else { shape.left };
+            (bottom - top < 1.0).then(|| {
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(top - 1.0))
+                    .h(px(2.0))
+                    .bg(kind_color(shape.kind, palette).opacity(EMPTY_ALPHA))
+            })
+        })
+        .collect()
 }
 
 /// How long the grip's pill is and how solid: at rest, hovered and dragged, as the resize
@@ -929,7 +983,8 @@ fn kind_color(kind: BlockKind, palette: &Palette) -> Hsla {
 }
 
 /// The strip's shapes: per block, a band from its lines on the left to its lines on the right
-/// with curved edges, and a 2 px line on a side with no lines. The current block is stronger.
+/// with curved edges, in the tint of its lines (ted #158), and a 2 px line on a side with no
+/// lines. The current block is stronger and has a bar on each edge.
 fn paint_strip(
     bounds: Bounds<Pixels>,
     shapes: &[BlockShape],
@@ -946,7 +1001,9 @@ fn paint_strip(
     for (index, shape) in shapes.iter().enumerate() {
         let color = kind_color(shape.kind, palette);
         let strong = index == current;
-        // The lines' backgrounds go on under the numbers, up to the band.
+        let tint = color.opacity(if strong { CURRENT_ALPHA } else { LINE_ALPHA });
+        // The lines' tint goes on under the numbers, up to the band, and the band takes the same
+        // one with no outline: the lines read as crossing from one side to the other.
         for ((top, bottom), from, to) in [
             (shape.left, bounds.left(), x0),
             (shape.right, x1, bounds.right()),
@@ -954,11 +1011,30 @@ fn paint_strip(
             if bottom - top >= 1.0 {
                 window.paint_quad(fill(
                     Bounds::from_corners(point(from, y(top)), point(to, y(bottom))),
-                    color.opacity(LINE_ALPHA),
+                    tint,
+                ));
+            } else {
+                // A side with no lines: a 2 px line where they would go, as in its editor.
+                window.paint_quad(fill(
+                    Bounds::from_corners(point(from, y(top - 1.0)), point(to, y(top + 1.0))),
+                    color.opacity(EMPTY_ALPHA),
                 ));
             }
         }
-        // A side with no lines: a thin band, so the shape still shows where they would go.
+        // The current block: a bar on each edge of the strip, by the editors.
+        if strong {
+            for ((top, bottom), from) in [
+                (shape.left, bounds.left()),
+                (shape.right, bounds.right() - px(CURRENT_BAR)),
+            ] {
+                if bottom - top >= 1.0 {
+                    window.paint_quad(fill(
+                        Bounds::new(point(from, y(top)), size(px(CURRENT_BAR), px(bottom - top))),
+                        color,
+                    ));
+                }
+            }
+        }
         let widen = |(top, bottom): (f32, f32)| match bottom - top < 2.0 {
             true => (top - 1.0, top + 1.0),
             false => (top, bottom),
@@ -975,16 +1051,7 @@ fn paint_strip(
         band.cubic_bezier_to(point(x0, y(lb)), point(mid, y(rb)), point(mid, y(lb)));
         band.close();
         if let Ok(path) = band.build() {
-            window.paint_path(path, color.opacity(if strong { 0.34 } else { 0.2 }));
-        }
-        let width = if strong { 1.5 } else { 1.0 };
-        for (from, to) in [(lt, rt), (lb, rb)] {
-            let mut edge = PathBuilder::stroke(px(width));
-            edge.move_to(point(x0, y(from)));
-            edge.cubic_bezier_to(point(x1, y(to)), point(mid, y(from)), point(mid, y(to)));
-            if let Ok(path) = edge.build() {
-                window.paint_path(path, color);
-            }
+            window.paint_path(path, tint);
         }
     }
 }
