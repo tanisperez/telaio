@@ -329,6 +329,41 @@ pub fn decorated_runs(
     runs
 }
 
+/// `decorations` (sorted ranges relative to a painted segment, with their index) with `link` laid
+/// over them as `(link, link_index)`: the parts of the decorations it covers are cut away, so the
+/// result stays sorted and without overlaps, as [`decorated_runs`] needs.
+pub fn with_link(
+    decorations: &[(std::ops::Range<usize>, usize)],
+    link: std::ops::Range<usize>,
+    link_index: usize,
+) -> Vec<(std::ops::Range<usize>, usize)> {
+    let mut out = Vec::with_capacity(decorations.len() + 2);
+    for (range, index) in decorations {
+        if range.end <= link.start || range.start >= link.end {
+            continue;
+        }
+        if range.start < link.start {
+            out.push((range.start..link.start, *index));
+        }
+    }
+    let before: Vec<_> = decorations
+        .iter()
+        .filter(|(range, _)| range.end <= link.start)
+        .cloned()
+        .collect();
+    let mut result = before;
+    result.extend(out);
+    result.push((link.clone(), link_index));
+    for (range, index) in decorations {
+        if range.start >= link.end {
+            result.push((range.clone(), *index));
+        } else if range.end > link.end {
+            result.push((link.end..range.end, *index));
+        }
+    }
+    result
+}
+
 /// The runs of a painted line: `(length, class)` over its text with tabs expanded (what the
 /// element shapes), from `spans` over `text` before expansion. Neighbours of the same class are
 /// merged; `None` is plain text. Linear in the length of the line.
@@ -362,6 +397,20 @@ pub fn line_runs(text: &str, spans: &[HighlightSpan]) -> Vec<(usize, Option<High
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_link_cuts_the_decorations_it_covers() {
+        let decorations = vec![(0..2, 0), (3..8, 1), (9..12, 2), (14..16, 3)];
+        assert_eq!(
+            with_link(&decorations, 5..10, 9),
+            vec![(0..2, 0), (3..5, 1), (5..10, 9), (10..12, 2), (14..16, 3)]
+        );
+        assert_eq!(with_link(&[], 1..3, 9), vec![(1..3, 9)]);
+        assert_eq!(
+            with_link(&[(0..10, 0)], 2..4, 9),
+            vec![(0..2, 0), (2..4, 9), (4..10, 0)]
+        );
+    }
 
     const MAX: usize = 1 << 20;
 

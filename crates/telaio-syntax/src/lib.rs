@@ -28,6 +28,7 @@ mod log;
 #[cfg(feature = "markdown-preview")]
 mod markdown;
 mod properties;
+mod symbols;
 mod tree;
 
 pub use batch::highlight_batch_line;
@@ -42,4 +43,8 @@ pub use markdown::{
     parse_markdown, word_count,
 };
 pub use properties::{highlight_env_line, highlight_properties_line};
+pub use symbols::{
+    FileSymbols, Import, Reference, ReferenceKind, Symbol, SymbolKind, file_symbols, has_symbols,
+    reference_at,
+};
 pub use tree::SyntaxTree;

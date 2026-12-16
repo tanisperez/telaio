@@ -27,7 +27,7 @@ pub use views::completion::{
 };
 pub use views::editor::{
     Decoration, EditorDisplay, EditorEvent, EditorMenu, EditorView, HoverProvider, KEY_CONTEXT,
-    bind_keys, editor_actions, fold_entries, line_entries, wrap_entries,
+    LinkProvider, bind_keys, editor_actions, fold_entries, line_entries, wrap_entries,
 };
 
 /// Registers the key bindings of the editor, its find bar and its Go to line dialog. Call once at

@@ -45,7 +45,7 @@ use crate::state::minimap::{
     line_blocks,
 };
 use crate::state::occurrences::{OccurrenceColor, Occurrences};
-use crate::state::syntax::{ParseRequest, decorated_runs};
+use crate::state::syntax::{ParseRequest, decorated_runs, with_link};
 use crate::state::tags::tag_pair;
 use crate::state::vim::{Vim, VimCommand};
 use crate::state::wrap::wraps_by_default;
@@ -196,6 +196,8 @@ actions!(
 
 /// How far below the pointer the hover tooltip starts.
 const HOVER_OFFSET_Y: f32 = 20.0;
+/// The decoration index that marks the Ctrl link in a painted segment's runs.
+const LINK_RUN: usize = usize::MAX;
 
 /// Side of the chevron that folds a block, centered in the gutter's right padding.
 const FOLD_ICON_SIZE: f32 = 12.0;
@@ -472,6 +474,14 @@ pub struct EditorView {
     hover_provider: Option<HoverProvider>,
     /// The tooltip on screen: the range it explains, its text and where it shows.
     hover: Option<(Range<usize>, SharedString, Point<Pixels>)>,
+    /// What Ctrl+click follows ([`Self::set_links`]).
+    link_provider: Option<LinkProvider>,
+    /// The link under the pointer while Ctrl (Cmd on macOS) is held: underlined, and followed on
+    /// click.
+    link: Option<Range<usize>>,
+    /// The byte offset under the pointer, kept only while there is a link provider, so pressing
+    /// Ctrl without moving the pointer shows the link.
+    pointer_offset: Option<usize>,
     /// What the app completes ([`Self::set_completion`]).
     pub(crate) completion_provider: Option<(CompletionProvider, CompletionTrigger)>,
     /// The open autocompletion menu.
@@ -527,6 +537,11 @@ fn decorations_in(decorations: &[Decoration], segment: Range<usize>) -> Vec<(Ran
 /// and its text, or `None` for no tooltip. See [`EditorView::set_hover`].
 pub type HoverProvider = Rc<dyn Fn(usize, &App) -> Option<(Range<usize>, SharedString)>>;
 
+/// Answers what Ctrl+click follows: for the editor's state and a byte offset of its text, the
+/// range of the link there
+/// (an identifier with a definition), or `None`. See [`EditorView::set_links`].
+pub type LinkProvider = Rc<dyn Fn(&EditorState, usize, &App) -> Option<Range<usize>>>;
+
 /// What an editor tells the app, through `cx.subscribe`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditorEvent {
@@ -541,6 +556,9 @@ pub enum EditorEvent {
     /// The Vim mode, the pending keys or the command line changed: the app's mode indicator
     /// reads [`EditorView::vim_status`] again.
     VimChanged,
+    /// Ctrl+click (Cmd+click on macOS) on a link of [`EditorView::set_links`], at this byte
+    /// offset: the app goes to its definition (ted #168). The cursor is already there.
+    FollowLink { offset: usize },
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -595,6 +613,9 @@ impl EditorView {
             line_backgrounds: Vec::new(),
             hover_provider: None,
             hover: None,
+            link_provider: None,
+            link: None,
+            pointer_offset: None,
             completion_provider: None,
             completion: None,
             change_panel: None,
@@ -760,6 +781,36 @@ impl EditorView {
         self.hover_provider = Some(Rc::new(provider));
     }
 
+    /// Makes identifiers links while Ctrl (Cmd on macOS) is held: `provider` gets the editor's
+    /// state (its text and language) and the byte offset under the pointer and returns the range of the link there, if any. The link is underlined
+    /// in the accent color, the pointer becomes a hand, and a click sends
+    /// [`EditorEvent::FollowLink`]. Called only when the pointer moves or Ctrl changes with the
+    /// pointer over the text, so it must be cheap.
+    pub fn set_links(
+        &mut self,
+        provider: impl Fn(&EditorState, usize, &App) -> Option<Range<usize>> + 'static,
+    ) {
+        self.link_provider = Some(Rc::new(provider));
+    }
+
+    /// Updates the link for the pointer at `offset` with Ctrl `held`. Whether it changed.
+    fn update_link(&mut self, offset: Option<usize>, held: bool, cx: &App) -> bool {
+        self.pointer_offset = offset;
+        if let (Some(link), Some(offset)) = (&self.link, offset)
+            && held
+            && link.contains(&offset)
+        {
+            return false;
+        }
+        let found = match (&self.link_provider, offset) {
+            (Some(provider), Some(offset)) if held => provider(&self.state, offset, cx),
+            _ => None,
+        };
+        let changed = self.link != found;
+        self.link = found;
+        changed
+    }
+
     /// Updates the tooltip for the pointer at `offset` (`None`: not over the text). Repaints only
     /// when the tooltip changes.
     fn update_hover(
@@ -780,6 +831,13 @@ impl EditorView {
         let changed = self.hover.is_some() || found.is_some();
         self.hover = found.map(|(range, text)| (range, text, position));
         changed
+    }
+
+    /// The bottom left corner of the primary cursor in the window, as last painted: where a popup
+    /// about the text at the cursor opens (ted's definition picker). `None` before the first
+    /// paint or with the cursor off screen.
+    pub fn cursor_anchor(&self) -> Option<Point<Pixels>> {
+        self.cursor_anchor
     }
 
     /// Puts the cursor at the start of `line` (0 based, clamped to the text), scrolls to it and
@@ -1852,13 +1910,33 @@ impl Element for EditorElement {
                     start_column..start_column + line_text.len(),
                 );
                 let segment_start = state.buffer.line_to_byte(line) + start_column;
-                let decorated = decorations_in(
-                    &editor.decorations,
-                    segment_start..segment_start + line_text.len(),
-                );
+                let segment_end = segment_start + line_text.len();
+                let mut decorated = decorations_in(&editor.decorations, segment_start..segment_end);
+                if let Some(link) = &editor.link
+                    && link.start < segment_end
+                    && link.end > segment_start
+                {
+                    let start = link.start.max(segment_start) - segment_start;
+                    let end = link.end.min(segment_end) - segment_start;
+                    decorated = with_link(&decorated, start..end, LINK_RUN);
+                }
                 let runs: Vec<TextRun> = decorated_runs(&line_text, &spans, &decorated)
                     .into_iter()
                     .map(|(len, highlight, decoration)| {
+                        if decoration == Some(LINK_RUN) {
+                            return TextRun {
+                                len,
+                                font: font.clone(),
+                                color: palette.accent_text,
+                                background_color: None,
+                                underline: Some(UnderlineStyle {
+                                    thickness: px(1.0),
+                                    color: Some(palette.accent_text),
+                                    wavy: false,
+                                }),
+                                strikethrough: None,
+                            };
+                        }
                         let decoration = decoration.map(|index| &editor.decorations[index]);
                         TextRun {
                             len,
@@ -2586,7 +2664,13 @@ impl Element for EditorElement {
         cx: &mut App,
     ) {
         let palette = cx.palette();
-        window.set_cursor_style(CursorStyle::IBeam, &layout.text_hitbox);
+        let over_link = self.editor.read(cx).link.is_some();
+        let text_cursor = if over_link {
+            CursorStyle::PointingHand
+        } else {
+            CursorStyle::IBeam
+        };
+        window.set_cursor_style(text_cursor, &layout.text_hitbox);
         window.set_cursor_style(CursorStyle::Arrow, &layout.gutter_hitbox);
 
         window.paint_quad(fill(bounds, palette.bg));
@@ -3043,6 +3127,29 @@ impl EditorElement {
                     event.position.y - text.top(),
                 );
                 let position = editor.position_at(local);
+                if event.click_count == 1
+                    && event.modifiers.secondary(cx)
+                    && !event.modifiers.shift
+                    && !event.modifiers.alt
+                    && editor.link_provider.is_some()
+                {
+                    let offset = editor.state.buffer.position_to_offset(position);
+                    let follows = editor
+                        .link
+                        .as_ref()
+                        .is_some_and(|link| link.contains(&offset))
+                        || editor
+                            .link_provider
+                            .as_ref()
+                            .is_some_and(|provider| provider(&editor.state, offset, cx).is_some());
+                    if follows {
+                        editor.state.set_cursor(position, false);
+                        editor.link = None;
+                        cx.emit(EditorEvent::FollowLink { offset });
+                        cx.notify();
+                        return;
+                    }
+                }
                 match event.click_count {
                     // Alt+click (Option+click on macOS) adds or removes a cursor.
                     1 if event.modifiers.alt && !event.modifiers.shift => {
@@ -3058,6 +3165,19 @@ impl EditorElement {
                 cx.notify();
             });
             cx.stop_propagation();
+        });
+
+        let editor = self.editor.clone();
+        window.on_modifiers_changed(move |event: &ModifiersChangedEvent, _window, cx| {
+            editor.update(cx, |editor, cx| {
+                if editor.link_provider.is_none() {
+                    return;
+                }
+                let offset = editor.pointer_offset;
+                if editor.update_link(offset, event.modifiers.secondary(cx), cx) {
+                    cx.notify();
+                }
+            });
         });
 
         let editor = self.editor.clone();
@@ -3097,6 +3217,22 @@ impl EditorElement {
                         editor.selecting = false;
                     }
                     return;
+                }
+                if editor.link_provider.is_some() {
+                    let offset = (event.pressed_button.is_none()
+                        && text.contains(&event.position)
+                        && !over_gutter)
+                        .then(|| {
+                            let local = point(
+                                event.position.x - text.left(),
+                                event.position.y - text.top(),
+                            );
+                            let position = editor.position_at(local);
+                            editor.state.buffer.position_to_offset(position)
+                        });
+                    if editor.update_link(offset, event.modifiers.secondary(cx), cx) {
+                        cx.notify();
+                    }
                 }
                 if event.pressed_button.is_none()
                     && (editor.hover_provider.is_some() || editor.hover.is_some())
