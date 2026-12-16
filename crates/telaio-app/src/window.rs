@@ -50,6 +50,51 @@ fn inside_border(radii: Corners<Pixels>) -> Corners<Pixels> {
     }
 }
 
+/// Rounds what paints a background in a corner of the window to [`content_corner_radii`], so
+/// it follows the window's rounded frame on Linux and stays square elsewhere, maximized or tiled.
+/// Implemented for every `Styled` element:
+///
+/// ```ignore
+/// use telaio_app::window::WindowCorners as _;
+///
+/// v_flex().size_full().bg(background).window_corners(window, cx) // the root view
+/// h_flex().h(px(24.0)).bg(surface).window_bottom_corners(window, cx) // the status bar
+/// ```
+///
+/// The title bar is [`title_bar`], already rounded.
+pub trait WindowCorners: Styled + Sized {
+    /// All four corners, for the root view that fills the window.
+    fn window_corners(self, window: &Window, cx: &App) -> Self {
+        let radii = content_corner_radii(window, cx);
+        self.rounded_tl(radii.top_left)
+            .rounded_tr(radii.top_right)
+            .rounded_br(radii.bottom_right)
+            .rounded_bl(radii.bottom_left)
+    }
+
+    /// The top corners, for a bar along the top edge.
+    fn window_top_corners(self, window: &Window, cx: &App) -> Self {
+        let radii = content_corner_radii(window, cx);
+        self.rounded_tl(radii.top_left).rounded_tr(radii.top_right)
+    }
+
+    /// The bottom corners, for a bar along the bottom edge, such as the status bar.
+    fn window_bottom_corners(self, window: &Window, cx: &App) -> Self {
+        let radii = content_corner_radii(window, cx);
+        self.rounded_bl(radii.bottom_left)
+            .rounded_br(radii.bottom_right)
+    }
+}
+
+impl<E: Styled> WindowCorners for E {}
+
+/// gpui-kit's `TitleBar` with its top corners inside the frame's border. `TitleBar::new()` alone
+/// rounds them with the window's own radii, so on Linux its background reaches over the border's
+/// curve and the corner looks blurred. Use this instead of `TitleBar::new()` in every app.
+pub fn title_bar(window: &Window, cx: &App) -> TitleBar {
+    TitleBar::new().window_top_corners(window, cx)
+}
+
 /// The window size used when the OS reports no display at the time the window opens.
 const FALLBACK_SIZE: (f32, f32) = (1280.0, 760.0);
 
