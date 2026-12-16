@@ -247,6 +247,10 @@ let body = cx.new(|cx| {
   soft wrap by default, folding, the find bar and Go to line on or off, and marks the occurrences
   of the selected word in an `OccurrenceColor` (`EditorView::occurrence_count` gives their count). The app sets the default
   of every editor with `cx.set_global` and gives one editor its own with `set_display`.
+- **Vim**: `EditorDisplay::vim` gives the editor Vim key bindings (normal, insert, visual and
+  visual line modes, motions, operators, text objects, registers, `.` and the `:` command line,
+  see `state::vim`). The app shows `EditorView::vim_status` (the mode and the keys typed so far)
+  when `EditorEvent::VimChanged` arrives, and carries out `EditorEvent::VimCommand` (`:w`, `:q`).
 - **Menu**: `set_context_menu` gets the standard entries and the editor's `EditState` and returns
   the whole menu; `line_entries` adds Duplicate line and Delete line.
 - **Gutter marks**: `EditorState::git_marks` takes the marks (added, modified, deleted lines) the

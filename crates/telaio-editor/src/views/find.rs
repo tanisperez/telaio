@@ -575,7 +575,7 @@ impl EditorView {
     /// `F3` and `Shift+F3`: the next or previous match. With the bar closed it repeats the last
     /// search (telaio#64), searching the text again first when it changed or the search was
     /// stopped by closing the bar.
-    fn find_again(&mut self, forward: bool, cx: &mut Context<Self>) {
+    pub(crate) fn find_again(&mut self, forward: bool, cx: &mut Context<Self>) {
         if self.find_open {
             return self.find_step(forward, cx);
         }

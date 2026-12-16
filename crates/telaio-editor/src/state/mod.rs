@@ -10,4 +10,5 @@ pub mod minimap;
 pub mod occurrences;
 pub mod syntax;
 pub mod tags;
+pub mod vim;
 pub mod wrap;

@@ -233,6 +233,57 @@ impl History {
         Some(selections)
     }
 
+    /// How many steps there are to undo: a mark for [`Self::squash_since`].
+    pub fn depth(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Makes the steps recorded after `depth` one undo step, a single edit over the text they
+    /// touched: a change of a modal editor (Vim's `cw` and what is typed after it) undoes at
+    /// once. `buffer` is the text after those steps. Does nothing with one step or none.
+    pub fn squash_since(&mut self, depth: usize, buffer: &Buffer) {
+        if self.undo.len() <= depth + 1 {
+            return;
+        }
+        let steps: Vec<Transaction> = self.undo.drain(depth..).collect();
+        // The touched span: `start` is the same in the old and the new text, the text after
+        // `old_end` in the old one is the text after `new_end` in the new one.
+        let mut span: Option<(usize, usize, usize)> = None;
+        for step in &steps {
+            let mut shift = 0isize;
+            for edit in &step.edits {
+                let at = (edit.start as isize + shift) as usize;
+                let removed_end = at + edit.old_text.len();
+                let growth = edit.new_text.len() as isize - edit.old_text.len() as isize;
+                span = Some(match span {
+                    None => (at, removed_end, at + edit.new_text.len()),
+                    Some((start, old_end, new_end)) => {
+                        let old_end = old_end + removed_end.saturating_sub(new_end);
+                        let new_end = (new_end.max(removed_end) as isize + growth) as usize;
+                        (start.min(at), old_end, new_end)
+                    }
+                });
+                shift += growth;
+            }
+        }
+        let Some((start, old_end, new_end)) = span else {
+            return;
+        };
+        let mut old = buffer.clone();
+        for step in steps.iter().rev() {
+            step.revert(&mut old);
+        }
+        let edit = Edit {
+            start,
+            old_text: old.text_in(start..old_end),
+            new_text: buffer.text_in(start..new_end),
+        };
+        let before = steps[0].before.clone();
+        let after = steps[steps.len() - 1].after.clone();
+        self.push(vec![edit], EditKind::Other, before, after);
+        self.broken = true;
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -632,5 +683,32 @@ mod tests {
         assert_eq!(buffer.to_text(), start);
         while history.redo(&mut buffer).is_some() {}
         assert_eq!(buffer.to_text(), end);
+    }
+
+    #[test]
+    fn squashed_steps_undo_and_redo_at_once() {
+        let start = "one two three\nfour\n";
+        let mut buffer = Buffer::from_text(start);
+        let mut history = History::default();
+        typed(&mut history, &mut buffer, 0, "x");
+        let depth = history.depth();
+        // Steps that move around: a deletion, typing before it and after it, a new line.
+        deleted(&mut history, &mut buffer, 5..9);
+        history.break_group();
+        typed(&mut history, &mut buffer, 2, "AB");
+        history.break_group();
+        typed(&mut history, &mut buffer, 12, "\nZ");
+        history.break_group();
+        deleted(&mut history, &mut buffer, 0..1);
+        let end = buffer.to_text();
+        history.squash_since(depth, &buffer);
+        assert_eq!(history.depth(), depth + 1);
+        history.undo(&mut buffer);
+        assert_eq!(buffer.to_text(), format!("x{start}"));
+        history.redo(&mut buffer);
+        assert_eq!(buffer.to_text(), end);
+        history.undo(&mut buffer);
+        history.undo(&mut buffer);
+        assert_eq!(buffer.to_text(), start);
     }
 }

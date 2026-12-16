@@ -7,3 +7,4 @@ pub mod editor;
 pub mod field;
 pub mod find;
 pub mod goto;
+pub mod vim;

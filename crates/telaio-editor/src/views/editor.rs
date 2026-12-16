@@ -47,6 +47,7 @@ use crate::state::minimap::{
 use crate::state::occurrences::{OccurrenceColor, Occurrences};
 use crate::state::syntax::{ParseRequest, decorated_runs};
 use crate::state::tags::tag_pair;
+use crate::state::vim::{Vim, VimCommand};
 use crate::state::wrap::wraps_by_default;
 use crate::syntax_colors::SyntaxColors;
 use telaio_ui::PaletteExt;
@@ -64,6 +65,8 @@ const MIN_THUMB: f32 = 24.0;
 const MAX_THUMB_SHARE: f32 = 0.9;
 /// Width of the text cursor, in pixels.
 const CURSOR_WIDTH: f32 = 2.0;
+/// The opacity of Vim's block cursor, so the character under it still reads.
+const BLOCK_CURSOR_ALPHA: f32 = 0.55;
 /// The x of the git change marks from the left of the gutter.
 const GIT_MARK_LEFT: f32 = 4.0;
 /// The width of a git change mark (and the height of a deletion mark).
@@ -370,6 +373,8 @@ pub struct EditorDisplay {
     /// When a whole word is selected, marks its other occurrences in this color, in the text,
     /// the minimap and the scrollbar track (ted #133). `None`: off.
     pub occurrences: Option<OccurrenceColor>,
+    /// Vim key bindings: normal, insert and visual mode (ted #163, `state::vim`).
+    pub vim: bool,
 }
 
 impl Default for EditorDisplay {
@@ -385,6 +390,7 @@ impl Default for EditorDisplay {
             indent_guides: true,
             ruler: 0,
             occurrences: None,
+            vim: false,
         }
     }
 }
@@ -483,6 +489,10 @@ pub struct EditorView {
     pub(crate) cursor_anchor: Option<Point<Pixels>>,
     /// The byte offset of the text under the last right click ([`Self::menu_offset`]).
     menu_offset: Option<usize>,
+    /// The Vim state, while [`EditorDisplay::vim`] is on.
+    pub(crate) vim: Option<Vim>,
+    /// Gives the keys to Vim before the key bindings (`views::vim`).
+    _vim_keys: Subscription,
 }
 
 /// A style the app lays over a range of the text, on top of the syntax colors: Postino's
@@ -526,6 +536,11 @@ pub enum EditorEvent {
     /// The change panel's Show diff, for the change that starts at `line` (0 based): the app
     /// opens its comparer there (ted #150).
     ShowDiff { line: usize },
+    /// A Vim command line command the app carries out: `:w`, `:q` (ted #163).
+    VimCommand(VimCommand),
+    /// The Vim mode, the pending keys or the command line changed: the app's mode indicator
+    /// reads [`EditorView::vim_status`] again.
+    VimChanged,
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -614,6 +629,8 @@ impl EditorView {
             replace_input: None,
             display: None,
             menu: None,
+            vim: None,
+            _vim_keys: Self::intercept_vim_keys(cx),
         }
     }
 
@@ -1039,6 +1056,7 @@ impl Focusable for EditorView {
 
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_vim(cx);
         // The app's tooltip for the text under the pointer, below it as gpui's tooltips are.
         let tooltip = self.hover.as_ref().map(|(_, text, position)| {
             deferred(
@@ -1279,7 +1297,9 @@ impl Render for EditorView {
         });
         let completion = self.render_completion(cx);
         let change = self.render_change_panel(window, cx);
+        let command_line = self.render_vim_command_line(cx);
         let editor = editor
+            .children(command_line)
             .children(tooltip)
             .children(completion)
             .children(change);
@@ -1417,6 +1437,10 @@ impl EntityInputHandler for EditorView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Outside insert mode Vim takes every key: no text reaches the document.
+        if self.vim_blocks_typing() {
+            return;
+        }
         let range = range.map(|range| self.bytes_from_utf16(&range));
         let primary = self.state.selection().range();
         match range.or(self.marked.take()) {
@@ -1438,6 +1462,9 @@ impl EntityInputHandler for EditorView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.vim_blocks_typing() {
+            return;
+        }
         let range = range
             .map(|range| self.bytes_from_utf16(&range))
             .or(self.marked.clone())
@@ -1537,6 +1564,8 @@ pub struct EditorLayout {
     fold_markers: Vec<FoldMarker>,
     painted: Vec<PaintedLine>,
     cursors: Vec<Bounds<Pixels>>,
+    /// Vim's block cursor: drawn translucent over the character.
+    block_cursor: bool,
     /// The app's line backgrounds on the visible lines.
     line_backgrounds: Vec<(Bounds<Pixels>, Hsla)>,
     current_lines: Vec<Bounds<Pixels>>,
@@ -1708,6 +1737,12 @@ impl Element for EditorElement {
             editor.state.sync_folds();
             editor.find_markdown_blocks(cx);
             let gutter_hovered = editor.gutter_hovered;
+            // Vim draws a block on the character, at the moving end of a visual selection.
+            let vim_cursor = editor
+                .vim
+                .as_ref()
+                .map(|vim| (vim.block_cursor(), vim.visual_cursor(&editor.state)));
+            let block_cursor = vim_cursor.is_some_and(|(block, _)| block);
             let state = &mut editor.state;
             if let Some(request) = state.syntax.sync(&mut state.buffer) {
                 editor.parse(request, cx);
@@ -1877,7 +1912,10 @@ impl Element for EditorElement {
             // The cursors on the visible lines: the primary one and a binary search of the
             // others, so a column selection over the whole file costs the same per frame.
             let others = state.others_on_lines(lines.clone());
-            let visible_cursors: Vec<Position> = std::iter::once(state.cursor)
+            let primary = vim_cursor
+                .and_then(|(_, visual)| visual)
+                .unwrap_or(state.cursor);
+            let visible_cursors: Vec<Position> = std::iter::once(primary)
                 .chain(others.iter().map(|caret| caret.cursor))
                 .filter(|cursor| lines.contains(&cursor.line))
                 .collect();
@@ -1936,12 +1974,22 @@ impl Element for EditorElement {
                         .find(|painted| painted.holds(cursor.line, cursor.column))?;
                     let column = cursor.column.checked_sub(painted.start_column)?;
                     let column = column.min(painted.text.len());
-                    let x = painted
-                        .shaped
-                        .x_for_index(expanded_index(&painted.text, column));
+                    let index = expanded_index(&painted.text, column);
+                    let x = painted.shaped.x_for_index(index);
+                    let width = if block_cursor {
+                        // The width of the character under it, or of one column at the end.
+                        let next = painted.text[column..]
+                            .chars()
+                            .next()
+                            .map(|ch| expanded_index(&painted.text, column + ch.len_utf8()));
+                        next.map_or(char_width, |next| painted.shaped.x_for_index(next) - x)
+                            .max(px(CURSOR_WIDTH))
+                    } else {
+                        px(CURSOR_WIDTH)
+                    };
                     Some(Bounds::new(
                         point(text_left + painted.x + x, bounds.top() + painted.y),
-                        size(px(CURSOR_WIDTH), line_height),
+                        size(width, line_height),
                     ))
                 })
                 .collect();
@@ -2501,6 +2549,7 @@ impl Element for EditorElement {
                 fold_markers,
                 painted,
                 cursors,
+                block_cursor,
                 line_backgrounds,
                 current_lines,
                 selection: selection_rects,
@@ -2651,8 +2700,13 @@ impl Element for EditorElement {
                             .text
                             .paint(origin, line_height, TextAlign::Left, None, window, cx);
                 }
+                let cursor_color = if layout.block_cursor {
+                    palette.accent.opacity(BLOCK_CURSOR_ALPHA)
+                } else {
+                    palette.accent
+                };
                 for cursor in &layout.cursors {
-                    window.paint_quad(fill(*cursor, palette.accent));
+                    window.paint_quad(fill(*cursor, cursor_color));
                 }
             },
         );
