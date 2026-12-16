@@ -5,6 +5,7 @@
 //! locale. With only a title it is the bare muted line of those panels; an icon, an explanation,
 //! a key hint and an action are optional additions.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;

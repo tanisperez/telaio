@@ -1,5 +1,6 @@
 //! [`SearchableMenu`]: the popover element around a trigger.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;

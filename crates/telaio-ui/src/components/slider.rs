@@ -10,6 +10,7 @@
 //! [`SliderEvent::Change`] while the value moves and [`SliderEvent::Release`] when the pointer
 //! lets go.
 
+use gpui_kit::IntoElement;
 use gpui_kit::base::{Slider as BaseSlider, SliderIndicator, SliderThumb, SliderTrack};
 use gpui_kit::prelude::*;
 use gpui_kit::*;

@@ -13,6 +13,7 @@
 //!
 //! The text scrolls inside the area with gpui-component's own scrollbar.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;

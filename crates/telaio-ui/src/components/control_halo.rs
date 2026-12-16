@@ -10,6 +10,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::*;

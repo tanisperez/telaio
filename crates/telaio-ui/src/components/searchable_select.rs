@@ -16,6 +16,7 @@
 //! An option may carry a [`ColorPreview`], a small chip with a background, a text sample and a
 //! few colors, drawn before its label in the list and in the box (a color theme picker).
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::Icon;
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::h_flex;

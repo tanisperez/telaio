@@ -27,6 +27,7 @@
 //! [`EditableTable::scroll`] it fills at most the height of its parent and scrolls its rows
 //! itself, under a header that stays in place, with an overlay scrollbar.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;

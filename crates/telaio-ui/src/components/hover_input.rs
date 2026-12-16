@@ -21,6 +21,7 @@
 //! [`Palette::focus_halo`]: crate::Palette::focus_halo
 //! [`Palette::error_halo`]: crate::Palette::error_halo
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;

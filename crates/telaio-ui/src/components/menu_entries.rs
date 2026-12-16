@@ -23,6 +23,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::*;

@@ -26,6 +26,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use rust_i18n::t;
 

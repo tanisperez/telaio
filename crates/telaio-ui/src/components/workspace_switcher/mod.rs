@@ -38,6 +38,7 @@ mod filter;
 
 use std::path::{Path, PathBuf};
 
+use gpui_kit::IntoElement;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::component::input::{Input, InputEvent, InputState};

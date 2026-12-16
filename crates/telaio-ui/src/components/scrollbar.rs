@@ -6,6 +6,7 @@
 //! track color is the window's `bg`, which would show as a darker strip on a modal, and an opaque
 //! one would square off a rounded corner where the content reaches the bottom.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle, ScrollbarMode};
 use gpui_kit::prelude::*;
 use gpui_kit::*;

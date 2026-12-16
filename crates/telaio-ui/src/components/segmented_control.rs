@@ -9,6 +9,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;

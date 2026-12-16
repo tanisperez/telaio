@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::dialog::Confirm;
 use gpui_kit::component::kbd::Kbd;

@@ -16,6 +16,7 @@
 //! App specific pieces, such as completion or hover providers (`state.lsp_mut()`), stay in the
 //! app.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;

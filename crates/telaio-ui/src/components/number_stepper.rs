@@ -7,6 +7,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::IntoElement;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;

@@ -9,6 +9,7 @@
 //! and a line height that is a whole number of device pixels (`input_line_height`), so the text
 //! does not scroll inside the box at fractional scales.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;

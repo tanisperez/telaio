@@ -5,6 +5,7 @@
 //! (1.25 rem) nearly fills a short box, so a selection touched both borders. A taller line, the
 //! same one the URL bar and the environment rows use, gives the highlight room above and below.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;

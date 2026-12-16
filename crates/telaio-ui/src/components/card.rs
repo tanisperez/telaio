@@ -3,6 +3,7 @@
 //! Custom element: a plain styled `div` wrapper, since a "card" here is just a bordered,
 //! `raised` container with no behavior of its own.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;

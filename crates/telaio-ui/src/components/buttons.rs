@@ -24,6 +24,7 @@
 //! .active(palette.pressed))` instead, for the same `hover`/`pressed` tokens every hand-rolled
 //! row and icon button already uses (`IconButton`, tree rows, ...), rather than `Ghost`'s own accent-tinted hover.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;

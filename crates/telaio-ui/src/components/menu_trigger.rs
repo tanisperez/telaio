@@ -18,6 +18,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::IntoElement;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::DropdownMenu;
@@ -185,7 +186,7 @@ mod tests {
         cx.run_until_parked();
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn the_menu_opens_on_release_not_on_press(cx: &mut TestAppContext) {
         let (open, cx) = window(cx);
 
@@ -196,7 +197,7 @@ mod tests {
         assert!(open.get(), "the click must open the menu");
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn a_click_on_the_trigger_of_an_open_menu_closes_it(cx: &mut TestAppContext) {
         let (open, cx) = window(cx);
         press(cx);

@@ -7,6 +7,7 @@
 //! style (`gpui-pre-0.3.6/src/style.rs` has no letter-spacing field), so this renders without
 //! it.
 
+use gpui_kit::IntoElement;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 

@@ -4,6 +4,7 @@
 //! Custom element for the dot-plus-text pill (no gpui-kit widget matches its shape); a busy badge
 //! wraps gpui-kit's own [`Spinner`] in place of the dot.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::prelude::*;
 use gpui_kit::*;

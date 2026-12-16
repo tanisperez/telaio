@@ -1,6 +1,7 @@
 //! [`KeyCap`]: one keyboard key drawn as a key cap, a `keycap` fill with a darker bottom edge.
 //! Used by the shortcuts sheet and by a modal's hints bar ([`super::modal::modal_hints`]).
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;

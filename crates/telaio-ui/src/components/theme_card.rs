@@ -2,6 +2,7 @@
 //! frame, then a radio and the theme's name. Settings, Appearance and the welcome tab both show the
 //! three cards side by side.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;

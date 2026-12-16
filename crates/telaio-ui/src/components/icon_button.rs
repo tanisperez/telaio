@@ -5,6 +5,7 @@
 //! neutral `hover`/`pressed` tokens ([`NeutralButtonExt::neutral_ghost`]), not the ghost
 //! variant's accent tinted hover (Postino #138).
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;

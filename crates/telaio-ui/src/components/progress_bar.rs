@@ -3,6 +3,7 @@
 //! No animation: the caller gives the value and re-renders when it changes, so an idle window
 //! does no work.
 
+use gpui_kit::IntoElement;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
