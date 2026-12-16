@@ -12,6 +12,7 @@ use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
 use crate::Language;
 use crate::grammar::grammar;
+use crate::references::{family, package_and_imports, reference_in};
 
 /// What a definition declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -67,14 +68,25 @@ pub struct Symbol {
 }
 
 /// An `import` of a file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// In Java and Kotlin `path` is the qualified name of what is imported (`a.b.Order`) and `name`
+/// is `None`. In TypeScript, JavaScript, Python and Rust `path` is the module as written
+/// (`./orders/store`, `.store`, `orders.util`, `crate::orders`) and `name` what is taken from
+/// it, `None` when the module itself is imported (`import orders.util`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Import {
     /// The dotted path, without the `.*` of a wildcard import.
     pub path: String,
-    /// `import a.b.*;`
+    /// `import a.b.*;`, `from a import *`, `use a::*;`, or a namespace import
+    /// (`import * as util from './util'`, with its `alias`).
     pub wildcard: bool,
     /// `import static a.b.C.method;`
     pub is_static: bool,
+    /// The name taken from the module: `load` in `from .store import load`. `default` for the
+    /// default import of a script module.
+    pub name: Option<String>,
+    /// The local name it is bound to: `l` in `import { load as l }`.
+    pub alias: Option<String>,
 }
 
 /// What [`file_symbols`] finds in a file.
@@ -113,11 +125,19 @@ pub struct Reference {
     /// of the enclosing method, or the identifier is itself a declaration: byte range of the
     /// declared name.
     pub local: Option<Range<usize>>,
+    /// What the name is accessed on, as written, when it may be a module or a type: `util` in
+    /// `util.load()`, `crate::orders` in `crate::orders::load()`. `None` in Java, on `this` and
+    /// `self`, and on anything that is not a plain path.
+    pub qualifier: Option<String>,
 }
 
-/// Whether [`file_symbols`] and [`reference_at`] know `language`.
+/// Whether [`file_symbols`] and [`reference_at`] know `language`: Java, and TypeScript,
+/// JavaScript, Python, Kotlin and Rust with their definitions query.
 pub fn has_symbols(language: Language) -> bool {
-    matches!(language, Language::Java) && language.has_grammar()
+    match language {
+        Language::Java => language.has_grammar(),
+        _ => family(language).is_some() && tags_query(language).is_some(),
+    }
 }
 
 const JAVA_DEFINITIONS: &str = r#"
@@ -143,14 +163,14 @@ fn java_query() -> Option<&'static Query> {
         .as_ref()
 }
 
-fn parse(language: Language, text: &str) -> Option<Tree> {
+pub(crate) fn parse(language: Language, text: &str) -> Option<Tree> {
     let grammar = grammar(language)?;
     let mut parser = Parser::new();
     parser.set_language(&grammar.language).ok()?;
     parser.parse(text, None)
 }
 
-fn text_of<'a>(node: Node, text: &'a str) -> &'a str {
+pub(crate) fn text_of<'a>(node: Node, text: &'a str) -> &'a str {
     text.get(node.byte_range()).unwrap_or("")
 }
 
@@ -159,6 +179,16 @@ fn text_of<'a>(node: Node, text: &'a str) -> &'a str {
 pub fn file_symbols(language: Language, text: &str) -> Option<FileSymbols> {
     if !has_symbols(language) {
         return None;
+    }
+    if let Some(family) = family(language) {
+        let query = tags_query(language)?;
+        let tree = parse(language, text)?;
+        let (package, imports) = package_and_imports(family, tree.root_node(), text);
+        return Some(FileSymbols {
+            package,
+            imports,
+            symbols: tags_in(query, tree.root_node(), text),
+        });
     }
     let query = java_query()?;
     let tree = parse(language, text)?;
@@ -179,6 +209,7 @@ pub fn file_symbols(language: Language, text: &str) -> Option<FileSymbols> {
                         path,
                         wildcard: children.iter().any(|node| node.kind() == "asterisk"),
                         is_static: children.iter().any(|node| node.kind() == "static"),
+                        ..Import::default()
                     });
                 }
             }
@@ -243,7 +274,7 @@ fn named_path(node: Node, text: &str) -> Option<String> {
 }
 
 /// Whitespace runs as one space, for a signature on one line.
-fn squash(text: &str) -> String {
+pub(crate) fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -284,6 +315,9 @@ pub fn reference_at(language: Language, text: &str, offset: usize) -> Option<Ref
     }
     let tree = parse(language, text)?;
     let root = tree.root_node();
+    if let Some(family) = family(language) {
+        return reference_in(family, root, text, offset);
+    }
     let node = identifier_node(root, offset)?;
     let name = text_of(node, text).to_string();
     let parent = node.parent();
@@ -348,6 +382,7 @@ pub fn reference_at(language: Language, text: &str, offset: usize) -> Option<Ref
         range: node.byte_range(),
         kind,
         local,
+        qualifier: None,
     })
 }
 
@@ -513,7 +548,9 @@ const KOTLIN_TAGS: &str = r#"
 (class_declaration (type_identifier) @name) @definition.class
 (object_declaration (type_identifier) @name) @definition.class
 (function_declaration (simple_identifier) @name) @definition.function
-(property_declaration (variable_declaration (simple_identifier) @name)) @definition.field
+(source_file (property_declaration (variable_declaration (simple_identifier) @name)) @definition.field)
+(class_body (property_declaration (variable_declaration (simple_identifier) @name)) @definition.field)
+(class_parameter (binding_pattern_kind) (simple_identifier) @name) @definition.field
 "#;
 
 /// The shell grammar ships no `tags.scm` either.
@@ -647,11 +684,16 @@ pub fn file_tags(language: Language, text: &str) -> Option<Vec<Symbol>> {
     }
     let query = tags_query(language)?;
     let tree = parse(language, text)?;
+    Some(tags_in(query, tree.root_node(), text))
+}
+
+/// What a definitions query finds under `root`.
+fn tags_in(query: &Query, root: Node, text: &str) -> Vec<Symbol> {
     let names = query.capture_names();
     let name_index = query.capture_index_for_name("name");
     let mut symbols = Vec::new();
     let mut cursor = QueryCursor::new();
-    let mut matches = cursor.matches(query, tree.root_node(), text.as_bytes());
+    let mut matches = cursor.matches(query, root, text.as_bytes());
     while let Some(found) = matches.next() {
         let Some(definition) = found
             .captures()
@@ -710,7 +752,7 @@ pub fn file_tags(language: Language, text: &str) -> Option<Vec<Symbol>> {
     symbols.sort_by_key(|symbol| symbol.name_range.start);
     // A tags query can match one name twice (a method and a function pattern).
     symbols.dedup_by(|a, b| a.name_range == b.name_range);
-    Some(symbols)
+    symbols
 }
 
 #[cfg(test)]
@@ -768,17 +810,20 @@ public class OrderService {
                 Import {
                     path: "java.util.List".into(),
                     wildcard: false,
-                    is_static: false
+                    is_static: false,
+                    ..Import::default()
                 },
                 Import {
                     path: "codes.tanis.payments".into(),
                     wildcard: true,
-                    is_static: false
+                    is_static: false,
+                    ..Import::default()
                 },
                 Import {
                     path: "codes.tanis.Checks.require".into(),
                     wildcard: false,
-                    is_static: true
+                    is_static: true,
+                    ..Import::default()
                 },
             ]
         );

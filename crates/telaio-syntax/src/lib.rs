@@ -28,6 +28,7 @@ mod log;
 #[cfg(feature = "markdown-preview")]
 mod markdown;
 mod properties;
+mod references;
 mod symbols;
 mod tree;
 
