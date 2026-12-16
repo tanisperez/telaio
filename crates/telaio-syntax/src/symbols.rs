@@ -25,6 +25,14 @@ pub enum SymbolKind {
     Constructor,
     Field,
     Constant,
+    /// A function outside a type (Rust, Python, JavaScript, Kotlin, shell).
+    Function,
+    /// A module or a namespace.
+    Module,
+    /// Any other type: a Rust struct or trait, a TypeScript type alias.
+    Type,
+    /// A Rust macro.
+    Macro,
 }
 
 impl SymbolKind {
@@ -37,6 +45,7 @@ impl SymbolKind {
                 | SymbolKind::Enum
                 | SymbolKind::Record
                 | SymbolKind::Annotation
+                | SymbolKind::Type
         )
     }
 }
@@ -493,6 +502,217 @@ fn field_type(name: &str, offset: usize, root: Node, text: &str) -> Option<Strin
     }
 }
 
+/// Whether [`file_tags`] knows `language`: it has a grammar with a query of its definitions.
+pub fn has_tags(language: Language) -> bool {
+    language == Language::Java && language.has_grammar() || tags_query(language).is_some()
+}
+
+/// Kotlin's grammar ships no `tags.scm`: its definitions, written here.
+#[cfg(feature = "kotlin")]
+const KOTLIN_TAGS: &str = r#"
+(class_declaration (type_identifier) @name) @definition.class
+(object_declaration (type_identifier) @name) @definition.class
+(function_declaration (simple_identifier) @name) @definition.function
+(property_declaration (variable_declaration (simple_identifier) @name)) @definition.field
+"#;
+
+/// The shell grammar ships no `tags.scm` either.
+#[cfg(feature = "bash")]
+const SHELL_TAGS: &str = r#"
+(function_definition name: (word) @name) @definition.function
+"#;
+
+/// The query of the definitions of `language`, from its grammar's `tags.scm` where it has one.
+/// Java is not here: [`file_tags`] takes its definitions from [`file_symbols`].
+fn tags_query(language: Language) -> Option<&'static Query> {
+    type Cell = std::sync::OnceLock<Option<Query>>;
+    fn build(
+        cell: &'static Cell,
+        language: Language,
+        source: impl FnOnce() -> String,
+    ) -> Option<&'static Query> {
+        cell.get_or_init(|| {
+            let grammar = grammar(language)?;
+            // A query that does not compile leaves the language without tags: the tests
+            // compile every one.
+            Query::new(&grammar.language, &source()).ok()
+        })
+        .as_ref()
+    }
+    match language {
+        #[cfg(feature = "rust")]
+        Language::Rust => {
+            static CELL: Cell = Cell::new();
+            build(&CELL, language, || tree_sitter_rust::TAGS_QUERY.to_string())
+        }
+        #[cfg(feature = "python")]
+        Language::Python => {
+            static CELL: Cell = Cell::new();
+            build(&CELL, language, || {
+                tree_sitter_python::TAGS_QUERY.to_string()
+            })
+        }
+        #[cfg(feature = "javascript")]
+        Language::JavaScript => {
+            static CELL: Cell = Cell::new();
+            build(&CELL, language, || {
+                tree_sitter_javascript::TAGS_QUERY.to_string()
+            })
+        }
+        // TypeScript's own tags only add what JavaScript lacks, as its highlights do.
+        #[cfg(feature = "typescript")]
+        Language::TypeScript => {
+            static CELL: Cell = Cell::new();
+            build(&CELL, language, || {
+                format!(
+                    "{}\n{}",
+                    tree_sitter_javascript::TAGS_QUERY,
+                    tree_sitter_typescript::TAGS_QUERY
+                )
+            })
+        }
+        #[cfg(feature = "typescript")]
+        Language::Tsx => {
+            static CELL: Cell = Cell::new();
+            build(&CELL, language, || {
+                format!(
+                    "{}\n{}",
+                    tree_sitter_javascript::TAGS_QUERY,
+                    tree_sitter_typescript::TAGS_QUERY
+                )
+            })
+        }
+        #[cfg(feature = "kotlin")]
+        Language::Kotlin => {
+            static CELL: Cell = Cell::new();
+            build(&CELL, language, || KOTLIN_TAGS.to_string())
+        }
+        #[cfg(feature = "bash")]
+        Language::Shell => {
+            static CELL: Cell = Cell::new();
+            build(&CELL, language, || SHELL_TAGS.to_string())
+        }
+        _ => None,
+    }
+}
+
+/// The nodes a definition can be nested in, for its container: classes, impls, traits, modules.
+const CONTAINERS: [&str; 14] = [
+    "class_declaration",
+    "abstract_class_declaration",
+    "class_definition",
+    "class",
+    "interface_declaration",
+    "object_declaration",
+    "impl_item",
+    "trait_item",
+    "mod_item",
+    "module",
+    "internal_module",
+    "enum_declaration",
+    "record_declaration",
+    "struct_item",
+];
+
+/// The name of the class, impl or module `node` is nested in, for [`file_tags`].
+fn tag_container(node: Node, text: &str) -> Option<String> {
+    let mut parent = node.parent();
+    while let Some(current) = parent {
+        if CONTAINERS.contains(&current.kind()) {
+            let name = current
+                .child_by_field_name("name")
+                .or_else(|| current.child_by_field_name("type"))
+                .or_else(|| {
+                    let mut walker = current.walk();
+                    current
+                        .named_children(&mut walker)
+                        .find(|child| child.kind() == "type_identifier")
+                });
+            if let Some(name) = name {
+                return Some(squash(text_of(name, text)));
+            }
+        }
+        parent = current.parent();
+    }
+    None
+}
+
+/// The definitions of `text`, a file in `language`, by name only: what its grammar's definitions
+/// query finds, with no package, imports nor references. For go to definition by name (ted #168)
+/// in every language [`has_tags`] knows. `None` when it knows none. Blocking: a parse of the whole
+/// file.
+pub fn file_tags(language: Language, text: &str) -> Option<Vec<Symbol>> {
+    if language == Language::Java {
+        return file_symbols(language, text).map(|symbols| symbols.symbols);
+    }
+    let query = tags_query(language)?;
+    let tree = parse(language, text)?;
+    let names = query.capture_names();
+    let name_index = query.capture_index_for_name("name");
+    let mut symbols = Vec::new();
+    let mut cursor = QueryCursor::new();
+    let mut matches = cursor.matches(query, tree.root_node(), text.as_bytes());
+    while let Some(found) = matches.next() {
+        let Some(definition) = found
+            .captures()
+            .iter()
+            .find(|capture| names[capture.index as usize].starts_with("definition."))
+        else {
+            continue;
+        };
+        let Some(name) = found
+            .captures()
+            .iter()
+            .find(|capture| Some(capture.index) == name_index)
+        else {
+            continue;
+        };
+        let kind = match &names[definition.index as usize]["definition.".len()..] {
+            "class" => SymbolKind::Class,
+            "interface" => SymbolKind::Interface,
+            "enum" => SymbolKind::Enum,
+            "method" => SymbolKind::Method,
+            "field" | "property" => SymbolKind::Field,
+            "constant" => SymbolKind::Constant,
+            "module" => SymbolKind::Module,
+            "macro" => SymbolKind::Macro,
+            "type" | "trait" | "struct" | "union" => SymbolKind::Type,
+            _ => SymbolKind::Function,
+        };
+        let node = name.node;
+        let name = text_of(node, text).to_string();
+        if name.is_empty() {
+            continue;
+        }
+        let parameters = definition
+            .node
+            .child_by_field_name("parameters")
+            .or_else(|| {
+                let mut walker = definition.node.walk();
+                definition
+                    .node
+                    .named_children(&mut walker)
+                    .find(|child| child.kind() == "function_value_parameters")
+            });
+        let signature = match parameters {
+            Some(parameters) => format!("{name}{}", squash(text_of(parameters, text))),
+            None => name.clone(),
+        };
+        symbols.push(Symbol {
+            name,
+            kind,
+            name_range: node.byte_range(),
+            line: node.start_position().row,
+            container: tag_container(definition.node, text),
+            signature,
+        });
+    }
+    symbols.sort_by_key(|symbol| symbol.name_range.start);
+    // A tags query can match one name twice (a method and a function pattern).
+    symbols.dedup_by(|a, b| a.name_range == b.name_range);
+    Some(symbols)
+}
+
 #[cfg(test)]
 #[cfg(feature = "java")]
 #[allow(clippy::unwrap_used)]
@@ -708,5 +928,88 @@ public class OrderService {
         assert_eq!(simple_type("java.util.List<Order>"), "List");
         assert_eq!(simple_type("Order[]"), "Order");
         assert_eq!(simple_type("Map<String, List<Order>>"), "Map");
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "all-languages")]
+#[allow(clippy::unwrap_used)]
+mod tag_tests {
+    use super::*;
+
+    fn names(language: Language, text: &str) -> Vec<(String, SymbolKind, Option<String>)> {
+        file_tags(language, text)
+            .unwrap()
+            .into_iter()
+            .map(|symbol| (symbol.name, symbol.kind, symbol.container))
+            .collect()
+    }
+
+    #[test]
+    fn every_tags_language_finds_its_definitions() {
+        let python = names(
+            Language::Python,
+            "class Order:\n    def total(self, tax):\n        return 1\n\ndef load(path):\n    pass\n",
+        );
+        assert!(python.contains(&("Order".into(), SymbolKind::Class, None)));
+        assert!(python.contains(&("total".into(), SymbolKind::Function, Some("Order".into()))));
+        assert!(python.contains(&("load".into(), SymbolKind::Function, None)));
+
+        let typescript = names(
+            Language::TypeScript,
+            "export class Cart {\n  add(item: Item): void {}\n}\ninterface Item { id: string }\nfunction total(cart: Cart) { return 0 }\n",
+        );
+        for name in ["Cart", "add", "Item", "total"] {
+            assert!(
+                typescript.iter().any(|(found, _, _)| found == name),
+                "{name}: {typescript:?}"
+            );
+        }
+
+        let rust = names(
+            Language::Rust,
+            "struct Buffer;\nimpl Buffer {\n    fn len(&self) -> usize { 0 }\n}\nfn main() {}\nmacro_rules! log { () => {} }\n",
+        );
+        for name in ["Buffer", "len", "main", "log"] {
+            assert!(
+                rust.iter().any(|(found, _, _)| found == name),
+                "{name}: {rust:?}"
+            );
+        }
+
+        let kotlin = names(
+            Language::Kotlin,
+            "class Repo {\n    val size = 1\n    fun save(order: Order) {}\n}\nobject Registry\nfun main() {}\n",
+        );
+        for name in ["Repo", "size", "save", "Registry", "main"] {
+            assert!(
+                kotlin.iter().any(|(found, _, _)| found == name),
+                "{name}: {kotlin:?}"
+            );
+        }
+
+        let shell = names(
+            Language::Shell,
+            "deploy() {\n  echo hi\n}\nfunction build {\n  :\n}\n",
+        );
+        assert_eq!(
+            shell
+                .iter()
+                .map(|(name, _, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            ["deploy", "build"]
+        );
+        assert!(has_tags(Language::Java));
+        assert!(!has_tags(Language::Json));
+    }
+
+    #[test]
+    fn a_signature_keeps_the_parameters() {
+        let symbols = file_tags(
+            Language::Python,
+            "def load(path, *, strict=False):\n    pass\n",
+        )
+        .unwrap();
+        assert_eq!(symbols[0].signature, "load(path, *, strict=False)");
     }
 }

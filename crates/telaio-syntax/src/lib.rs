@@ -44,7 +44,7 @@ pub use markdown::{
 };
 pub use properties::{highlight_env_line, highlight_properties_line};
 pub use symbols::{
-    FileSymbols, Import, Reference, ReferenceKind, Symbol, SymbolKind, file_symbols, has_symbols,
-    reference_at,
+    FileSymbols, Import, Reference, ReferenceKind, Symbol, SymbolKind, file_symbols, file_tags,
+    has_symbols, has_tags, reference_at,
 };
 pub use tree::SyntaxTree;
