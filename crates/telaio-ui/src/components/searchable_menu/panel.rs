@@ -10,7 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::logic::{Entry, highlight_range};
-use super::state::{LIST_PADDING_Y, MenuAction, MenuRow, SearchableMenuState};
+use super::state::{LIST_PADDING_Y, MenuAction, MenuHeader, MenuRow, SearchableMenuState};
 use crate::PaletteExt;
 use crate::fonts::MONO_FAMILY;
 use crate::metrics::{
@@ -46,7 +46,15 @@ impl Render for SearchableMenuState {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = cx.palette();
         let submenu = self.render_submenu();
-        let actions = (!self.visible_actions.is_empty()).then(|| self.render_actions(&palette, cx));
+        let actions = (!self.visible_actions.is_empty()).then(|| match self.action_rows {
+            true => self.render_action_rows(&palette, cx),
+            false => self.render_actions(&palette, cx),
+        });
+        let header = self
+            .header
+            .as_ref()
+            .filter(|_| self.query.is_empty())
+            .map(|header| render_header(header, &palette));
         let body = self.render_body(&palette, cx);
 
         div()
@@ -94,6 +102,7 @@ impl Render for SearchableMenuState {
                     .shadow(palette.shadow.clone())
                     .overflow_hidden()
                     .child(self.render_search(&palette))
+                    .children(header)
                     .children(actions)
                     .child(body)
                     .when(!self.hints.is_empty(), |panel| {
@@ -198,11 +207,71 @@ impl SearchableMenuState {
             .into_any_element()
     }
 
+    /// The actions as menu rows with their shortcut ([`SearchableMenuState::action_rows`]).
+    fn render_action_rows(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let hover = palette.hover;
+        let rows = self.visible_actions.iter().filter_map(|&ix| {
+            let action = self.actions.get(ix)?;
+            let id = action.id.clone();
+            let disabled = action.disabled;
+            Some(
+                h_flex()
+                    .id(("telaio-menu-action", ix))
+                    .h(px(SEARCHABLE_MENU_ACTION_HEIGHT))
+                    .items_center()
+                    .gap(px(ROW_GAP))
+                    .px(px(ROW_PADDING_X))
+                    .rounded(px(ROW_RADIUS))
+                    .text_size(px(SEARCHABLE_MENU_TITLE_TEXT_SIZE))
+                    .text_color(palette.fg)
+                    .when(disabled, |row| row.opacity(0.45))
+                    .when(!disabled, |row| {
+                        row.cursor_pointer()
+                            .hover(move |style| style.bg(hover))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.finish(super::SearchableMenuEvent::Action(id.clone()), cx);
+                            }))
+                    })
+                    .child(
+                        div().w(px(ICON_COLUMN)).flex_none().child(
+                            Icon::new(action.icon)
+                                .with_size(px(ICON_SIZE))
+                                .text_color(palette.fg_muted),
+                        ),
+                    )
+                    .child(div().truncate().child(action.label.clone()))
+                    .children(action.badge.clone().map(|badge| {
+                        div()
+                            .flex_none()
+                            .text_size(px(SEARCHABLE_MENU_BADGE_TEXT_SIZE))
+                            .text_color(palette.accent_text)
+                            .child(badge)
+                    }))
+                    .child(div().flex_1())
+                    .children(action.shortcut.clone().map(|shortcut| {
+                        div()
+                            .flex_none()
+                            .text_size(px(SEARCHABLE_MENU_SUBTITLE_TEXT_SIZE))
+                            .text_color(palette.fg_subtle)
+                            .child(shortcut)
+                    })),
+            )
+        });
+        v_flex()
+            .flex_none()
+            .px(px(LIST_PADDING_X))
+            .py(px(4.0))
+            .border_b_1()
+            .border_color(palette.border)
+            .children(rows)
+            .into_any_element()
+    }
+
     fn render_body(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
         if self.is_empty() {
             return div()
                 .flex_none()
-                .h(px(SEARCHABLE_MENU_ROW_HEIGHT + LIST_PADDING_Y))
+                .h(px(self.row_height + LIST_PADDING_Y))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -252,7 +321,7 @@ impl SearchableMenuState {
                     .gap(px(5.0))
                     .child(
                         div()
-                            .font_family(MONO_FAMILY)
+                            .when(!self.ui_font, |key| key.font_family(MONO_FAMILY))
                             .text_color(palette.fg_muted)
                             .child(key.clone()),
                     )
@@ -319,10 +388,12 @@ impl SearchableMenuState {
         }));
         let toggle_id = row.id.clone();
         let with_chevron = self.has_submenus() && entry != Entry::Create;
+        let compact = self.row_height < SEARCHABLE_MENU_ROW_HEIGHT;
+        let ui_font = self.ui_font;
 
         div()
             .w_full()
-            .h(px(SEARCHABLE_MENU_ROW_HEIGHT))
+            .h(px(self.row_height))
             .child(
                 h_flex()
                     .id(("telaio-menu-row", ix))
@@ -361,12 +432,13 @@ impl SearchableMenuState {
                             .child(
                                 div()
                                     .truncate()
-                                    .font_family(MONO_FAMILY)
+                                    .when(!ui_font, |title| title.font_family(MONO_FAMILY))
+                                    .when(ui_font, |title| title.font_weight(FontWeight::MEDIUM))
                                     .text_size(px(SEARCHABLE_MENU_TITLE_TEXT_SIZE))
                                     .text_color(row.title_color.unwrap_or(palette.fg))
                                     .child(title),
                             )
-                            .children(row.subtitle.clone().map(|subtitle| {
+                            .children(row.subtitle.clone().filter(|_| !compact).map(|subtitle| {
                                 div()
                                     .truncate()
                                     .text_size(px(SEARCHABLE_MENU_SUBTITLE_TEXT_SIZE))
@@ -377,10 +449,17 @@ impl SearchableMenuState {
                     .children(row.badge.clone().map(|badge| {
                         div()
                             .flex_none()
-                            .font_family(MONO_FAMILY)
+                            .when(!ui_font, |badge| badge.font_family(MONO_FAMILY))
                             .text_size(px(SEARCHABLE_MENU_BADGE_TEXT_SIZE))
                             .text_color(accent)
                             .child(badge)
+                    }))
+                    .children(row.meta.clone().map(|meta| {
+                        div()
+                            .flex_none()
+                            .text_size(px(SEARCHABLE_MENU_SUBTITLE_TEXT_SIZE))
+                            .text_color(palette.fg_subtle)
+                            .child(meta)
                     }))
                     .children(row.toggle.filter(|&on| on || highlighted).map(|on| {
                         div()
@@ -450,4 +529,55 @@ impl SearchableMenuState {
             .with_priority(POPUP_PRIORITY + 1),
         )
     }
+}
+
+/// The block above the actions: the icon and the title with the stats on the right, and the
+/// detail line under them.
+fn render_header(header: &MenuHeader, palette: &Palette) -> AnyElement {
+    v_flex()
+        .flex_none()
+        .gap(px(3.0))
+        .px(px(12.0))
+        .py(px(10.0))
+        .bg(palette.surface)
+        .border_b_1()
+        .border_color(palette.border)
+        .child(
+            h_flex()
+                .items_center()
+                .gap(px(8.0))
+                .children(header.icon.map(|icon| {
+                    Icon::new(icon)
+                        .with_size(px(14.0))
+                        .text_color(palette.accent_text)
+                }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(13.5))
+                        .text_color(palette.fg)
+                        .child(header.title.clone()),
+                )
+                .children(header.stats.iter().map(|(icon, text)| {
+                    h_flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(3.0))
+                        .text_size(px(SEARCHABLE_MENU_SUBTITLE_TEXT_SIZE))
+                        .text_color(palette.fg_muted)
+                        .child(Icon::new(*icon).with_size(px(11.0)))
+                        .child(text.clone())
+                })),
+        )
+        .children(header.detail.clone().map(|detail| {
+            div()
+                .text_size(px(SEARCHABLE_MENU_SUBTITLE_TEXT_SIZE))
+                .text_color(palette.fg_subtle)
+                .line_clamp(2)
+                .child(detail)
+        }))
+        .into_any_element()
 }

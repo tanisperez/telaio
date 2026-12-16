@@ -40,6 +40,17 @@
 //! SearchableMenu::new("branches", &menu).trigger(Button::new("branch").label("main"))
 //! ```
 //!
+//! # Options
+//!
+//! Off by default, so a menu looks as above unless it asks (ted #159):
+//!
+//! - [`SearchableMenuState::ui_font`]: titles and badges in the UI font instead of monospace.
+//! - [`SearchableMenuState::action_rows`]: the actions as menu rows with their shortcut
+//!   ([`MenuAction::shortcut`]) instead of a row of buttons.
+//! - [`SearchableMenuState::set_header`]: a [`MenuHeader`] above the actions while the query is
+//!   empty, such as the current branch and its sync state.
+//! - [`MenuRow::meta`]: a short dim text at the end of a row, such as when it last changed.
+//!
 //! # Behavior
 //!
 //! - The query is a case insensitive substring match on each row's `search_text` and each
@@ -77,7 +88,7 @@ mod view;
 
 pub use logic::{Entry, highlight_range};
 pub use state::{
-    MenuAction, MenuGroup, MenuRow, SearchableMenuEvent, SearchableMenuState, SubmenuEntry,
-    SubmenuItem,
+    MenuAction, MenuGroup, MenuHeader, MenuRow, SearchableMenuEvent, SearchableMenuState,
+    SubmenuEntry, SubmenuItem,
 };
 pub use view::SearchableMenu;

@@ -75,8 +75,20 @@ pub fn filter_indices(labels: &[String], query_folded: &str) -> Vec<usize> {
 }
 
 /// The sum of the heights of `entries`.
+#[cfg(test)]
 pub fn content_height(entries: &[Entry]) -> f32 {
-    entries.iter().map(|entry| entry.height()).sum()
+    content_height_with(entries, ROW_ENTRY_HEIGHT)
+}
+
+/// The sum of the heights of `entries` with rows of `row_height` (compact rows).
+pub fn content_height_with(entries: &[Entry], row_height: f32) -> f32 {
+    entries
+        .iter()
+        .map(|entry| match entry {
+            Entry::Label(_) => LABEL_ENTRY_HEIGHT,
+            Entry::Row { .. } | Entry::Create => row_height,
+        })
+        .sum()
 }
 
 /// The first entry the highlight can rest on.

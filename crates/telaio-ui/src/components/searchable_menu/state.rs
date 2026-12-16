@@ -10,13 +10,17 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::logic::{
-    Entry, content_height, filter_entries, filter_indices, first_selectable, fold, move_highlight,
+    Entry, ROW_ENTRY_HEIGHT, content_height_with, filter_entries, filter_indices, first_selectable,
+    fold, move_highlight,
 };
 use crate::PaletteExt;
 use crate::metrics::{
     SEARCHABLE_MENU_LIST_MAX_HEIGHT, SEARCHABLE_MENU_SUBMENU_ROW_HEIGHT,
     SEARCHABLE_MENU_SUBMENU_WIDTH,
 };
+
+/// The height of a row of one line ([`SearchableMenuState::compact_rows`]).
+pub(super) const COMPACT_ROW_HEIGHT: f32 = 30.0;
 
 /// Vertical padding of the row area (4 px above, 6 px below), part of the list's height.
 pub(super) const LIST_PADDING_Y: f32 = 10.0;
@@ -26,7 +30,8 @@ pub(super) const LIST_PADDING_Y: f32 = 10.0;
 pub struct MenuRow {
     /// Identifies the row in the events. Unique within the menu.
     pub id: SharedString,
-    /// First line, monospace. The matched part of the query is highlighted in it.
+    /// First line, monospace unless the menu uses the UI font. The matched part of the query is
+    /// highlighted in it.
     pub title: SharedString,
     /// Second line, `fg_subtle`.
     pub subtitle: Option<SharedString>,
@@ -41,6 +46,9 @@ pub struct MenuRow {
     pub lead: Option<(SharedString, Hsla)>,
     /// Short text before the chevron, monospace in the accent color (a sync state such as "up 1").
     pub badge: Option<SharedString>,
+    /// A short dim text at the end of the row, before the chevron (when it last changed). Not
+    /// searched.
+    pub meta: Option<SharedString>,
     /// A trailing toggle (a favourite star): `Some(on)`. Drawn while the row is highlighted or
     /// on; clicking it emits [`SearchableMenuEvent::Toggle`] and the app updates the data.
     pub toggle: Option<bool>,
@@ -66,6 +74,7 @@ impl MenuRow {
             title_color: None,
             lead: None,
             badge: None,
+            meta: None,
             toggle: None,
         }
     }
@@ -99,6 +108,12 @@ impl MenuRow {
     /// Sets the trailing badge text.
     pub fn badge(mut self, badge: impl Into<SharedString>) -> Self {
         self.badge = Some(badge.into());
+        self
+    }
+
+    /// Sets the dim text at the end of the row.
+    pub fn meta(mut self, meta: impl Into<SharedString>) -> Self {
+        self.meta = Some(meta.into());
         self
     }
 
@@ -145,6 +160,8 @@ pub struct MenuAction {
     pub icon: IconName,
     /// A small monospace text in the accent color after the label (a count).
     pub badge: Option<SharedString>,
+    /// Its shortcut, shown at the end when the actions are rows.
+    pub shortcut: Option<SharedString>,
     /// Shown but not clickable.
     pub disabled: bool,
 }
@@ -161,6 +178,7 @@ impl MenuAction {
             label: label.into(),
             icon,
             badge: None,
+            shortcut: None,
             disabled: false,
         }
     }
@@ -171,9 +189,49 @@ impl MenuAction {
         self
     }
 
+    /// Sets the shortcut shown when the actions are rows.
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
+        self.shortcut = Some(shortcut.into());
+        self
+    }
+
     /// Disables the action.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+}
+
+/// The block above the actions while the query is empty: an icon, a title, its stats on the
+/// right (an icon and a text each) and a detail line under them. In a branch menu, the current
+/// branch, what there is to push and pull, and its upstream.
+#[derive(Clone, Default)]
+pub struct MenuHeader {
+    pub icon: Option<IconName>,
+    pub title: SharedString,
+    pub stats: Vec<(IconName, SharedString)>,
+    pub detail: Option<SharedString>,
+}
+
+impl MenuHeader {
+    /// A header with an `icon` and a `title`.
+    pub fn new(icon: IconName, title: impl Into<SharedString>) -> Self {
+        Self {
+            icon: Some(icon),
+            title: title.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Adds a stat on the right.
+    pub fn stat(mut self, icon: IconName, text: impl Into<SharedString>) -> Self {
+        self.stats.push((icon, text.into()));
+        self
+    }
+
+    /// Sets the line under the title.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
         self
     }
 }
@@ -284,6 +342,14 @@ pub struct SearchableMenuState {
     pub(super) hints: Vec<(SharedString, SharedString)>,
     submenu_builder: Option<SubmenuBuilder>,
     create_builder: Option<CreateBuilder>,
+    /// Titles and badges in the UI font ([`Self::ui_font`]).
+    pub(super) ui_font: bool,
+    /// The actions as rows ([`Self::action_rows`]).
+    pub(super) action_rows: bool,
+    /// The block above the actions while the query is empty.
+    pub(super) header: Option<MenuHeader>,
+    /// The height of a row: two lines, or one ([`Self::compact_rows`]).
+    pub(super) row_height: f32,
 
     /// The query as typed.
     pub(super) query: SharedString,
@@ -327,6 +393,10 @@ impl SearchableMenuState {
             hints: Vec::new(),
             submenu_builder: None,
             create_builder: None,
+            ui_font: false,
+            action_rows: false,
+            header: None,
+            row_height: ROW_ENTRY_HEIGHT,
             query: SharedString::default(),
             entries: Vec::new(),
             visible_actions: Vec::new(),
@@ -364,6 +434,34 @@ impl SearchableMenuState {
             .map(|(k, v)| (k.into(), v.into()))
             .collect();
         self
+    }
+
+    /// Draws the titles and badges in the UI font instead of monospace.
+    pub fn ui_font(mut self, on: bool) -> Self {
+        self.ui_font = on;
+        self
+    }
+
+    /// Rows of one line, with no subtitle.
+    pub fn compact_rows(mut self, on: bool) -> Self {
+        self.row_height = if on {
+            COMPACT_ROW_HEIGHT
+        } else {
+            ROW_ENTRY_HEIGHT
+        };
+        self
+    }
+
+    /// Lists the actions as menu rows with their shortcut instead of a row of buttons.
+    pub fn action_rows(mut self, on: bool) -> Self {
+        self.action_rows = on;
+        self
+    }
+
+    /// Replaces the header, `None` for none.
+    pub fn set_header(&mut self, header: Option<MenuHeader>, cx: &mut Context<Self>) {
+        self.header = header;
+        cx.notify();
     }
 
     /// Sets the buttons of the action row.
@@ -501,7 +599,7 @@ impl SearchableMenuState {
         if self.create.is_some() {
             self.entries.push(Entry::Create);
         }
-        let height = content_height(&self.entries) + LIST_PADDING_Y;
+        let height = content_height_with(&self.entries, self.row_height) + LIST_PADDING_Y;
         self.list_height = height.min(SEARCHABLE_MENU_LIST_MAX_HEIGHT);
         self.list.reset(self.entries.len());
         self.list.scroll_to(ListOffset {

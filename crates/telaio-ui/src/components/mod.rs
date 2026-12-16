@@ -82,8 +82,8 @@ pub use number_stepper::NumberStepper;
 pub use progress_bar::ProgressBar;
 pub use scrollbar::ScrollbarOverlay;
 pub use searchable_menu::{
-    MenuAction, MenuGroup, MenuRow, SearchableMenu, SearchableMenuEvent, SearchableMenuState,
-    SubmenuEntry, SubmenuItem,
+    MenuAction, MenuGroup, MenuHeader, MenuRow, SearchableMenu, SearchableMenuEvent,
+    SearchableMenuState, SubmenuEntry, SubmenuItem,
 };
 pub use searchable_select::{
     ColorPreview, PaddedOptions, SearchableSelect, SelectHandle, SelectOption, on_pick, pick,
