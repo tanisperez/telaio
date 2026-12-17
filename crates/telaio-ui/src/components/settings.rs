@@ -101,6 +101,7 @@ pub struct SettingsLayout {
     heading: SharedString,
     sections: Vec<AnyElement>,
     footer: Option<(AnyElement, AnyElement)>,
+    scroll_handle: Option<ScrollHandle>,
 }
 
 impl SettingsLayout {
@@ -113,6 +114,7 @@ impl SettingsLayout {
             selected: 0,
             on_select: None,
             nav_footer: None,
+            scroll_handle: None,
             heading: SharedString::default(),
             sections: Vec::new(),
             footer: None,
@@ -168,6 +170,13 @@ impl SettingsLayout {
         self
     }
 
+    /// The scroll of the body, owned by the app: to show a section that is down the page when
+    /// the modal opens (ted's Configure link opens a card). By default the layout keeps its own.
+    pub fn scroll_handle(mut self, handle: ScrollHandle) -> Self {
+        self.scroll_handle = Some(handle);
+        self
+    }
+
     /// The footer strip: `start` at the left (a note) and `end` at the right (a button). Without
     /// it the body reaches the bottom.
     pub fn footer(mut self, start: impl IntoElement, end: impl IntoElement) -> Self {
@@ -179,12 +188,15 @@ impl SettingsLayout {
 impl RenderOnce for SettingsLayout {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = cx.palette();
-        let scroll_handle = window
-            .use_keyed_state((self.id.clone(), "scroll"), cx, |_, _| {
-                ScrollHandle::default()
-            })
-            .read(cx)
-            .clone();
+        let scroll_handle = match self.scroll_handle {
+            Some(handle) => handle,
+            None => window
+                .use_keyed_state((self.id.clone(), "scroll"), cx, |_, _| {
+                    ScrollHandle::default()
+                })
+                .read(cx)
+                .clone(),
+        };
 
         let mut body = v_flex()
             .id((self.id.clone(), "body"))
