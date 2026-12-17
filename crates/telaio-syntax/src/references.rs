@@ -77,6 +77,9 @@ pub(crate) fn package_and_imports(
     while let Some(node) = stack.pop() {
         match (family, node.kind()) {
             (Family::Script, "import_statement") => script_import(node, text, &mut imports),
+            (Family::Script, "lexical_declaration" | "variable_declaration") => {
+                script_require(node, text, &mut imports);
+            }
             (Family::Python, "import_statement" | "import_from_statement") => {
                 python_import(node, text, &mut imports);
             }
@@ -148,6 +151,115 @@ fn script_import(node: Node, text: &str, imports: &mut Vec<Import>) {
             _ => {}
         }
     }
+}
+
+/// CommonJS: `const store = require('./store')` as a default import, `const { a, b: c } =
+/// require('./x')` as named ones, and `const load = require('./store').load`.
+fn script_require(node: Node, text: &str, imports: &mut Vec<Import>) {
+    for declarator in named_children(node) {
+        if declarator.kind() != "variable_declarator" {
+            continue;
+        }
+        let (Some(binding), Some(mut value)) = (
+            declarator.child_by_field_name("name"),
+            declarator.child_by_field_name("value"),
+        ) else {
+            continue;
+        };
+        let mut member = None;
+        if value.kind() == "member_expression" {
+            member = value
+                .child_by_field_name("property")
+                .map(|property| text_of(property, text).to_string());
+            let Some(object) = value.child_by_field_name("object") else {
+                continue;
+            };
+            value = object;
+        }
+        let Some(path) = required_path(value, text) else {
+            continue;
+        };
+        match binding.kind() {
+            "identifier" => imports.push(Import {
+                path,
+                name: Some(member.unwrap_or_else(|| "default".to_string())),
+                alias: Some(text_of(binding, text).to_string()),
+                ..Import::default()
+            }),
+            "object_pattern" if member.is_none() => {
+                for property in named_children(binding) {
+                    let (name, alias) = match property.kind() {
+                        "shorthand_property_identifier_pattern" => (property, None),
+                        "pair_pattern" => {
+                            let (Some(key), Some(value)) = (
+                                property.child_by_field_name("key"),
+                                property.child_by_field_name("value"),
+                            ) else {
+                                continue;
+                            };
+                            if value.kind() != "identifier" {
+                                continue;
+                            }
+                            (key, Some(text_of(value, text).to_string()))
+                        }
+                        _ => continue,
+                    };
+                    imports.push(Import {
+                        path: path.clone(),
+                        name: Some(text_of(name, text).to_string()),
+                        alias,
+                        ..Import::default()
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether `name`, a declared name, is bound by a CommonJS require: `store` in `const store =
+/// require('./store')`, `a` in `const { a } = require('./x')`.
+fn is_required(name: Node, text: &str) -> bool {
+    let mut node = name;
+    while let Some(parent) = node.parent() {
+        match parent.kind() {
+            "object_pattern" | "pair_pattern" | "shorthand_property_identifier_pattern" => {
+                node = parent;
+            }
+            "variable_declarator" => {
+                let Some(mut value) = parent.child_by_field_name("value") else {
+                    return false;
+                };
+                if value.kind() == "member_expression"
+                    && let Some(object) = value.child_by_field_name("object")
+                {
+                    value = object;
+                }
+                return required_path(value, text).is_some();
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// The module of `require('./x')`.
+fn required_path(call: Node, text: &str) -> Option<String> {
+    if call.kind() != "call_expression" {
+        return None;
+    }
+    let function = call.child_by_field_name("function")?;
+    if function.kind() != "identifier" || text_of(function, text) != "require" {
+        return None;
+    }
+    let argument = named_children(call.child_by_field_name("arguments")?)
+        .into_iter()
+        .next()?;
+    (argument.kind() == "string").then(|| {
+        text_of(argument, text)
+            .trim_matches(|c| matches!(c, '"' | '\'' | '`'))
+            .to_string()
+    })
 }
 
 fn python_import(node: Node, text: &str, imports: &mut Vec<Import>) {
@@ -579,6 +691,10 @@ fn find_local<'tree>(
         if is_scope(family, current.kind())
             && let Some(found) = declaration_in(family, current, name, usage.start_byte(), text)
         {
+            // `const store = require('./store')` binds an import, as `import store from`.
+            if family == Family::Script && is_required(found, text) {
+                return None;
+            }
             return Some(found);
         }
         scope = current.parent();
@@ -1119,6 +1235,27 @@ class Cart {
             ]
         );
         assert!(symbols.symbols.iter().any(|symbol| symbol.name == "add"));
+    }
+
+    #[test]
+    fn javascript_requires() {
+        let text = "const store = require('./store');\nconst { load, save: s } = require(\"./orders\");\nvar boot = require('./lib').boot;\nfunction f() {\n  const late = require('./late');\n}\nconst x = other('./no');\n";
+        let symbols = file_symbols(Language::JavaScript, text).unwrap();
+        assert_eq!(
+            symbols.imports,
+            vec![
+                import("./store", Some("default"), Some("store")),
+                import("./orders", Some("load"), None),
+                import("./orders", Some("save"), Some("s")),
+                import("./lib", Some("boot"), Some("boot")),
+            ]
+        );
+        // A required module qualifies a call as an imported one does, and its names are no
+        // locals.
+        let used = "const store = require('./store');\nconst { load } = require('./x');\nstore.save();\nload();\n";
+        let save = at(Language::JavaScript, used, "save()", 0);
+        assert_eq!(save.qualifier.as_deref(), Some("store"));
+        assert_eq!(at(Language::JavaScript, used, "load()", 0).local, None);
     }
 
     #[test]
