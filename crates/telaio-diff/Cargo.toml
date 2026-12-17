@@ -15,9 +15,12 @@ telaio-ui = { path = "../telaio-ui" }
 telaio-text = { path = "../telaio-text" }
 telaio-syntax = { path = "../telaio-syntax" }
 telaio-editor = { path = "../telaio-editor" }
+telaio-git = { path = "../telaio-git" }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }
+# The tests color Rust.
+telaio-syntax = { path = "../telaio-syntax", features = ["rust"] }
 
 [lints]
 workspace = true

@@ -10,10 +10,13 @@
 //! runs no git: the app hands it both texts, its labels and how to build an editor, and saves the
 //! right side itself (see [`CompareEvent::Reverted`]).
 //!
-//! Moved from ted's diff tab (ted #144).
+//! Moved from ted's diff tab (ted #144), as the diff in one column ([`unified`], ted #167): the
+//! lines of a git patch, with a check and a Revert per change block.
 
 pub mod state;
+pub mod unified;
 mod view;
 
 pub use state::{Block, BlockKind};
+pub use unified::{UnifiedEvent, UnifiedLabels, UnifiedView};
 pub use view::{CompareEvent, CompareLabels, CompareView, SideLabel, WorkSide};
