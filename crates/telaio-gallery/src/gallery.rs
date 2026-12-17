@@ -266,6 +266,11 @@ pub struct Gallery {
     pub(crate) badges_busy: bool,
     /// The value of the progress bar demo, 0 to 1 (or above, to show the clamping).
     pub(crate) progress: f32,
+    /// The splitter demo: the left pane's share of the width, the top pane's height on the
+    /// right, and which line is being dragged.
+    pub(crate) split_share: f32,
+    pub(crate) split_height: f32,
+    pub(crate) split_drag: Option<Axis>,
     /// The values of the number stepper demos.
     pub(crate) stepper_font: f32,
     pub(crate) stepper_half: f32,
@@ -402,6 +407,9 @@ impl Gallery {
             switch_off: false,
             badges_busy: false,
             progress: 0.5,
+            split_share: 0.4,
+            split_height: 90.0,
+            split_drag: None,
             stepper_font: 13.0,
             stepper_half: 12.5,
             rows: rows.to_vec(),

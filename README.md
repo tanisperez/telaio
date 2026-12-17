@@ -67,7 +67,8 @@ Postino as the reference implementation.
   `text_field_with_error`, `TextArea` (multi line plain text),
   `CodeEditor` (gpui-component's `Editor` in the app's box), `InlineMessage`, `Card`,
   `ScrollbarOverlay`, `ProgressBar`, `Slider` (one value on a track, from a `SliderState` the app
-  keeps), `NumberStepper`, `SearchableSelect` (a select with an
+  keeps), `Splitter` (a standalone resize handle for an edge no `ResizablePanelGroup` owns: it
+  places the line and tracks the whole drag, the app keeps the size), `NumberStepper`, `SearchableSelect` (a select with an
   optional search box, from a `select_state` the app creates once; an option may carry a
   `ColorPreview` chip, as tterm's color themes), `SearchableMenu` (a popover with a
   search box, action buttons, grouped rows with a badge, a toggle and a submenu, and a create row,

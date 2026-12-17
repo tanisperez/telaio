@@ -35,6 +35,7 @@ pub mod select_trigger;
 pub mod settings;
 pub mod shortcuts;
 pub mod slider;
+pub mod splitter;
 pub mod status_badge;
 pub mod switch_halo;
 pub mod tab_menu;
@@ -98,6 +99,7 @@ pub use shortcuts::{
     open_shortcuts_dialog, open_tooltip,
 };
 pub use slider::{Slider, SliderEvent, SliderState, SliderValue};
+pub use splitter::{Splitter, SplitterDrag};
 pub use status_badge::StatusBadge;
 pub use switch_halo::switch_halo;
 pub use tab_menu::{

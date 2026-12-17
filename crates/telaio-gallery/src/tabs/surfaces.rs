@@ -8,9 +8,9 @@ use gpui_kit::*;
 use telaio_ui::components::modal::ConfirmDialog;
 use telaio_ui::components::{
     Card, DangerButton, GhostButton, IconButton, MODIFIER_KEY, ModalPlacement, PrimaryButton,
-    SecondaryButton, SectionLabel, Shortcut, ShortcutGroup, ThemeCard, framed_dialog, modal_body,
-    modal_footer, modal_header_with_icon, modal_header_without_close, open_confirm_dialog,
-    open_shortcuts_dialog, open_tooltip,
+    SecondaryButton, SectionLabel, Shortcut, ShortcutGroup, Splitter, SplitterDrag, ThemeCard,
+    framed_dialog, modal_body, modal_footer, modal_header_with_icon, modal_header_without_close,
+    open_confirm_dialog, open_shortcuts_dialog, open_tooltip,
 };
 use telaio_ui::metrics::MODAL_WIDTH_DEFAULT;
 use telaio_ui::{PaletteExt, ThemeChoice};
@@ -115,6 +115,7 @@ impl Gallery {
             .gap_6()
             .child(section("Theme cards", self.render_theme_cards(cx)))
             .child(section("Card", self.render_card()))
+            .child(section("Splitter", self.render_splitter(cx)))
             .child(section("Modals", self.render_modals(cx)))
             .child(section("Settings", self.render_settings_demo(cx)))
     }
@@ -144,6 +145,108 @@ impl Gallery {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child("128"),
         )
+    }
+
+    /// Splitter: two panes side by side, the right one split in two stacked panes. Drag a line
+    /// to resize, double click the vertical one for half and half. The vertical line shows the
+    /// share while it is dragged.
+    pub(crate) fn render_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        const WIDTH: f32 = 640.0;
+        const HEIGHT: f32 = 200.0;
+        let palette = cx.palette();
+        let pane = |label: &'static str| {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(palette.fg_muted)
+                .child(label)
+        };
+        let percent = (self.split_share * 100.0).round() as u32;
+        let right = div()
+            .relative()
+            .h_full()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .child(div().h(px(self.split_height)).child(pane("Top")))
+            .child(div().flex_1().child(pane("Bottom")))
+            .child(
+                Splitter::new("gallery-split-rows", Axis::Vertical)
+                    .at(px(self.split_height))
+                    .dragging(self.split_drag == Some(Axis::Vertical))
+                    .on_press(cx.listener(|this, _, _, cx| {
+                        this.split_drag = Some(Axis::Vertical);
+                        cx.notify();
+                    }))
+                    .on_drag(cx.listener(|this, drag: &SplitterDrag, _, cx| {
+                        this.split_height = f32::from(drag.offset).clamp(40.0, HEIGHT - 40.0);
+                        cx.notify();
+                    }))
+                    .on_release(cx.listener(|this, _, _, cx| {
+                        this.split_drag = None;
+                        cx.notify();
+                    })),
+            );
+        div()
+            .relative()
+            .w(px(WIDTH))
+            .h(px(HEIGHT))
+            .flex()
+            .border_1()
+            .border_color(palette.border)
+            .rounded(px(6.0))
+            .overflow_hidden()
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(self.split_share))
+                    .border_r_1()
+                    .border_color(palette.border)
+                    .child(pane("Left")),
+            )
+            .child(right)
+            .child(
+                Splitter::new("gallery-split-columns", Axis::Horizontal)
+                    .at(relative(self.split_share))
+                    .dragging(self.split_drag == Some(Axis::Horizontal))
+                    .on_press(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                        if event.click_count >= 2 {
+                            this.split_share = 0.5;
+                        } else {
+                            this.split_drag = Some(Axis::Horizontal);
+                        }
+                        cx.notify();
+                    }))
+                    .on_drag(cx.listener(|this, drag: &SplitterDrag, _, cx| {
+                        this.split_share = drag.share().clamp(0.2, 0.8);
+                        cx.notify();
+                    }))
+                    .on_release(cx.listener(|this, _, _, cx| {
+                        this.split_drag = None;
+                        this.last_action = "Splitter released".into();
+                        cx.notify();
+                    }))
+                    .when(self.split_drag == Some(Axis::Horizontal), |line| {
+                        line.child(
+                            div()
+                                .absolute()
+                                .top(relative(0.5))
+                                .left(px(8.0))
+                                .px(px(6.0))
+                                .py(px(2.0))
+                                .rounded(px(5.0))
+                                .bg(palette.raised)
+                                .border_1()
+                                .border_color(palette.border_strong)
+                                .text_size(px(11.0))
+                                .text_color(palette.fg_muted)
+                                .whitespace_nowrap()
+                                .child(format!("{percent} %")),
+                        )
+                    }),
+            )
     }
 
     /// Modals: one `framed_dialog` per placement, and the confirm dialogs.
