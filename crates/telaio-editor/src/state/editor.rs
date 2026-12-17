@@ -161,6 +161,12 @@ pub struct EditorState {
     pub wrap: bool,
     /// Alt+Z on this document: wrap on or off whatever the settings say.
     pub wrap_override: Option<bool>,
+    /// Whether the document wraps when Alt+Z did not say, set by the app from the settings of
+    /// its language (ted #84). `None`: [`crate::state::wrap::wraps_by_default`].
+    pub wrap_default: Option<bool>,
+    /// The indentation when the text has none to detect, set by the app from the settings of its
+    /// language (ted #84). `None`: the global one of [`set_indentation`].
+    pub default_indent: Option<Indent>,
     /// The rows of the lines wrapped so far, for the current text and width.
     wrap_cache: WrapCache,
     /// The cursor was placed before the editor had a size (a match shown in a file that was
@@ -1785,7 +1791,7 @@ impl EditorState {
         if self.read_only {
             return;
         }
-        let edits = indent_edits(&self.buffer, self.buffer.indent(), indent, tab_size());
+        let edits = indent_edits(&self.buffer, Some(self.indent_style()), indent, tab_size());
         self.apply_conversion(edits);
         self.buffer.set_indent(Some(indent));
     }
@@ -1814,14 +1820,25 @@ impl EditorState {
         self.set_selections(&after);
     }
 
-    /// The text of one indentation level: the document's own, spaces by default.
+    /// The text of one indentation level: the document's own, then the default of its
+    /// language, then spaces by default.
     fn indent_unit(&self) -> String {
-        match self.buffer.indent() {
-            Some(Indent::Tabs) => "\t".to_string(),
-            Some(Indent::Spaces(count)) => " ".repeat(usize::from(count)),
-            None if INSERT_SPACES.load(Ordering::Relaxed) => " ".repeat(tab_size()),
-            None => "\t".to_string(),
+        match self.indent_style() {
+            Indent::Tabs => "\t".to_string(),
+            Indent::Spaces(count) => " ".repeat(usize::from(count)),
         }
+    }
+
+    /// How the document indents: what was detected in it or chosen for it, then the default of
+    /// its language ([`Self::default_indent`]), then the global setting.
+    pub fn indent_style(&self) -> Indent {
+        self.buffer
+            .indent()
+            .or(self.default_indent)
+            .unwrap_or_else(|| match INSERT_SPACES.load(Ordering::Relaxed) {
+                true => Indent::Spaces(tab_size().clamp(1, 16) as u8),
+                false => Indent::Tabs,
+            })
     }
 
     /// The lines each selection touches, first and last.
@@ -3762,5 +3779,16 @@ mod tests {
         assert_eq!(state.cursor, Position::new(2, 3));
         state.undo();
         assert_eq!(state.buffer.to_text(), "a {\n    b\n        c\n}\n");
+    }
+
+    #[test]
+    fn the_default_indent_applies_when_nothing_is_detected() {
+        let mut state = EditorState::new(Buffer::from_text("a\nb\n"));
+        state.default_indent = Some(Indent::Spaces(2));
+        state.indent_lines();
+        assert_eq!(state.buffer.to_text(), "  a\nb\n");
+        let mut state = EditorState::new(Buffer::from_text("x {\n\ty\n}\n"));
+        state.default_indent = Some(Indent::Spaces(2));
+        assert_eq!(state.indent_style(), Indent::Tabs);
     }
 }

@@ -1827,6 +1827,7 @@ impl Element for EditorElement {
             state.set_viewport(viewport);
             let wrap = state
                 .wrap_override
+                .or(state.wrap_default)
                 .unwrap_or_else(|| wraps_by_default(state.syntax.language, display.word_wrap));
             state.set_wrap(wrap);
             if std::mem::take(&mut state.center_on_layout) {
@@ -2547,9 +2548,9 @@ impl Element for EditorElement {
             let mut guide_rects = Vec::new();
             if display.indent_guides && !painted.is_empty() {
                 let tab = crate::state::editor::tab_size();
-                let unit = match state.buffer.indent() {
-                    Some(telaio_text::Indent::Spaces(count)) => usize::from(count),
-                    _ => tab,
+                let unit = match state.indent_style() {
+                    telaio_text::Indent::Spaces(count) => usize::from(count),
+                    telaio_text::Indent::Tabs => tab,
                 };
                 let indent_of =
                     |line: usize| line_indent(state.buffer.line(line).chars().take(1024), tab);
