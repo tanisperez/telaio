@@ -156,3 +156,38 @@ _version: 2
   es: "%{count} líneas nuevas. Revertir las borra."
   gl: "%{count} liñas novas. Reverter bórraas."
   it: "%{count} righe nuove. Ripristina le elimina."
+"telaio_editor.vim.recording":
+  en: "recording @%{register}"
+  es: "grabando @%{register}"
+  gl: "gravando @%{register}"
+  it: "registrazione @%{register}"
+"telaio_editor.vim.not_found":
+  en: "Pattern not found: %{pattern}"
+  es: "No se encuentra: %{pattern}"
+  gl: "Non se atopa: %{pattern}"
+  it: "Modello non trovato: %{pattern}"
+"telaio_editor.vim.not_a_command":
+  en: "Not an editor command: %{command}"
+  es: "No es una orden del editor: %{command}"
+  gl: "Non é unha orde do editor: %{command}"
+  it: "Non è un comando dell'editor: %{command}"
+"telaio_editor.vim.no_splits":
+  en: "Split views are not available"
+  es: "No hay vistas divididas"
+  gl: "Non hai vistas divididas"
+  it: "Le viste divise non sono disponibili"
+"telaio_editor.vim.no_confirm":
+  en: "The c flag of :s is not available"
+  es: "La opción c de :s no está disponible"
+  gl: "A opción c de :s non está dispoñible"
+  it: "Il flag c di :s non è disponibile"
+"telaio_editor.vim.bad_pattern":
+  en: "Invalid regular expression: %{pattern}"
+  es: "Expresión regular no válida: %{pattern}"
+  gl: "Expresión regular non válida: %{pattern}"
+  it: "Espressione regolare non valida: %{pattern}"
+"telaio_editor.vim.no_mark":
+  en: "Mark not set: %{mark}"
+  es: "Marca sin poner: %{mark}"
+  gl: "Marca sen poñer: %{mark}"
+  it: "Segno non impostato: %{mark}"

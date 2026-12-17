@@ -233,6 +233,15 @@ impl History {
         Some(selections)
     }
 
+    /// Where the last step to undo starts: the offset of its first edit. Vim puts the cursor
+    /// there after a redo.
+    pub fn last_change_start(&self) -> Option<usize> {
+        self.undo
+            .last()
+            .and_then(|transaction| transaction.edits.first())
+            .map(|edit| edit.start)
+    }
+
     /// How many steps there are to undo: a mark for [`Self::squash_since`].
     pub fn depth(&self) -> usize {
         self.undo.len()

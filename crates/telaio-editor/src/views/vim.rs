@@ -7,7 +7,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::editor::{EditorEvent, EditorView};
-use crate::state::vim::{Vim, VimEffect, VimKey, VimMode};
+use crate::state::vim::{Vim, VimEffect, VimKey, VimMessage, VimMode};
+use rust_i18n::t;
 use telaio_ui::PaletteExt;
 
 /// Height of the command line under the text.
@@ -47,9 +48,39 @@ impl EditorView {
         cx.emit(EditorEvent::VimChanged);
     }
 
-    /// The Vim mode and the keys typed so far ("2d"), while Vim is on.
+    /// The Vim mode and the keys typed so far ("2d"), with the macro being recorded, while Vim
+    /// is on.
     pub fn vim_status(&self) -> Option<(VimMode, String)> {
-        self.vim.as_ref().map(|vim| (vim.mode(), vim.pending()))
+        self.vim.as_ref().map(|vim| {
+            let pending = vim.pending();
+            let shown = match vim.recording() {
+                Some(name) => {
+                    let recording = t!("telaio_editor.vim.recording", register = name);
+                    if pending.is_empty() {
+                        recording.to_string()
+                    } else {
+                        format!("{recording} {pending}")
+                    }
+                }
+                None => pending,
+            };
+            (vim.mode(), shown)
+        })
+    }
+
+    /// A selection made with the mouse in normal mode enters visual mode, as in Vim.
+    pub(crate) fn vim_take_mouse_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(vim) = self.vim.as_mut() else {
+            return;
+        };
+        if vim.mode() != VimMode::Normal || self.state.anchor.is_none() {
+            return;
+        }
+        vim.select(&mut self.state);
+        if vim.mode() != VimMode::Normal {
+            cx.emit(EditorEvent::VimChanged);
+            cx.notify();
+        }
     }
 
     /// Whether typed text must not reach the document: Vim is on and not in insert mode.
@@ -85,13 +116,15 @@ impl EditorView {
             let position = self.state.buffer.offset_to_position(start);
             self.state.set_cursor(position, false);
         }
-        let clipboard = matches!(key, VimKey::Char('p' | 'P'))
+        let clipboard = matches!(key, VimKey::Char('p' | 'P' | '+' | '*'))
             .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
             .flatten();
         let before = (
             vim.mode(),
             vim.pending(),
             vim.command_line().map(str::to_string),
+            vim.message().cloned(),
+            vim.recording(),
         );
         if vim.mode() == VimMode::Insert && key == VimKey::Escape {
             self.close_completion(cx);
@@ -104,6 +137,8 @@ impl EditorView {
             vim.mode(),
             vim.pending(),
             vim.command_line().map(str::to_string),
+            vim.message().cloned(),
+            vim.recording(),
         );
         for effect in outcome.effects {
             match effect {
@@ -115,6 +150,7 @@ impl EditorView {
                 VimEffect::Clipboard(text) => {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                 }
+                VimEffect::ClearHighlights => self.close_find(window, cx),
             }
         }
         if before != after {
@@ -127,11 +163,34 @@ impl EditorView {
         outcome.handled
     }
 
-    /// The command line under the text, while `:` is being typed.
+    /// The command line under the text, while `:`, `/` or `?` is being typed, or the message of
+    /// the last command.
     pub(crate) fn render_vim_command_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let line = self.vim.as_ref()?.command_line()?;
+        let vim = self.vim.as_ref()?;
         let palette = cx.palette();
         let mono = cx.theme().mono_font_family.clone();
+        let bar = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .h(px(COMMAND_LINE_HEIGHT))
+            .flex()
+            .items_center()
+            .px(px(10.0))
+            .bg(palette.surface)
+            .border_t_1()
+            .border_color(palette.border)
+            .text_size(px(12.5));
+        let Some(line) = vim.command_line() else {
+            let message = vim.message()?;
+            return Some(
+                bar.text_color(palette.danger)
+                    .child(message_text(message))
+                    .into_any_element(),
+            );
+        };
+        let prefix = vim.command_prefix();
         Some(
             div()
                 .absolute()
@@ -148,10 +207,28 @@ impl EditorView {
                 .font_family(mono)
                 .text_size(px(12.5))
                 .text_color(palette.fg)
-                .child(format!(":{line}"))
+                .child(format!("{prefix}{line}"))
                 .child(div().w(px(7.0)).h(px(15.0)).bg(palette.accent))
                 .into_any_element(),
         )
+    }
+}
+
+/// What the line under the text says for `message`.
+fn message_text(message: &VimMessage) -> String {
+    match message {
+        VimMessage::NotFound(pattern) => {
+            t!("telaio_editor.vim.not_found", pattern = pattern).to_string()
+        }
+        VimMessage::NotACommand(line) => {
+            t!("telaio_editor.vim.not_a_command", command = line).to_string()
+        }
+        VimMessage::NoSplits => t!("telaio_editor.vim.no_splits").to_string(),
+        VimMessage::NoConfirm => t!("telaio_editor.vim.no_confirm").to_string(),
+        VimMessage::BadPattern(pattern) => {
+            t!("telaio_editor.vim.bad_pattern", pattern = pattern).to_string()
+        }
+        VimMessage::NoMark(name) => t!("telaio_editor.vim.no_mark", mark = name).to_string(),
     }
 }
 
@@ -166,7 +243,10 @@ pub(crate) fn vim_key(keystroke: &Keystroke) -> Option<VimKey> {
     if modifiers.control {
         let mut chars = key.chars();
         return match (chars.next(), chars.next()) {
-            (Some(ch @ ('r' | 'd' | 'u' | '[')), None) => Some(VimKey::Ctrl(ch)),
+            (
+                Some(ch @ ('r' | 'd' | 'u' | 'e' | 'y' | 'f' | 'b' | 'o' | 'i' | 'v' | '[')),
+                None,
+            ) => Some(VimKey::Ctrl(ch)),
             _ => None,
         };
     }

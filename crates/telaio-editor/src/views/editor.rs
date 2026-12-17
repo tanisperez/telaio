@@ -543,7 +543,7 @@ pub type HoverProvider = Rc<dyn Fn(usize, &App) -> Option<(Range<usize>, SharedS
 pub type LinkProvider = Rc<dyn Fn(&EditorState, usize, &App) -> Option<Range<usize>>>;
 
 /// What an editor tells the app, through `cx.subscribe`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditorEvent {
     /// The user changed the text: typing, paste, cut, undo, a line action, a replace. Not sent
     /// for [`EditorView::set_text`], which the app calls itself.
@@ -3155,8 +3155,14 @@ impl EditorElement {
                     1 if event.modifiers.alt && !event.modifiers.shift => {
                         editor.state.toggle_cursor(position);
                     }
-                    2 => editor.state.select_word_at(position),
-                    3 => editor.state.select_line(position.line),
+                    2 => {
+                        editor.state.select_word_at(position);
+                        editor.vim_take_mouse_selection(cx);
+                    }
+                    3 => {
+                        editor.state.select_line(position.line);
+                        editor.vim_take_mouse_selection(cx);
+                    }
                     _ => {
                         editor.state.set_cursor(position, event.modifiers.shift);
                         editor.selecting = true;
@@ -3289,7 +3295,9 @@ impl EditorElement {
                 editor.update(cx, |editor, cx| {
                     editor.thumb_grab = None;
                     editor.hthumb_grab = None;
-                    editor.selecting = false;
+                    if std::mem::take(&mut editor.selecting) {
+                        editor.vim_take_mouse_selection(cx);
+                    }
                     editor.column_start = None;
                     if editor.minimap_grab.take().is_some() {
                         cx.notify();

@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 gpui-kit = { workspace = true }
 log = { workspace = true }
+regex = { workspace = true }
 rust-i18n = { workspace = true }
 telaio-ui = { path = "../telaio-ui" }
 telaio-text = { path = "../telaio-text" }

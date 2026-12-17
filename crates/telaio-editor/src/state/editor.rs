@@ -1622,6 +1622,73 @@ impl EditorState {
         self.scroll_to_cursor();
     }
 
+    /// Scrolls so that the cursor's line sits at `fraction` of the height: 0 at the top, 0.5 in
+    /// the middle, 1 at the bottom (Vim's `zt`, `zz` and `zb`).
+    pub fn scroll_cursor_to(&mut self, fraction: f32) {
+        if self.viewport.height <= 0.0 {
+            return;
+        }
+        let line_height = self.viewport.line_height;
+        let free = (self.viewport.height - line_height).max(0.0) * fraction.clamp(0.0, 1.0);
+        let line = self.cursor.line;
+        if self.wrap {
+            let rows = self.line_rows(line);
+            let row = self.row_at(line, &rows, self.cursor.column) as f32;
+            self.set_wrap_top(line, row * line_height);
+            self.wrap_scroll_by(-free);
+            return;
+        }
+        let place = self.folds.display_line(line) as f64;
+        let top = f64::from(PADDING_TOP) + place * f64::from(line_height);
+        self.scroll_y = top - f64::from(PADDING_TOP) - f64::from(free);
+        self.clamp_scroll();
+    }
+
+    /// The first and the last line wholly on screen (one partly shown when none is whole):
+    /// Vim's `H` and `L`.
+    pub fn screen_lines(&mut self) -> (usize, usize) {
+        let cursor = self.cursor.line;
+        let line_height = self.viewport.line_height;
+        if self.wrap {
+            let (rows, first_y) = self.visible_rows();
+            let whole: Vec<usize> = rows
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| {
+                    let top = first_y + *index as f32 * line_height;
+                    top >= 0.0 && top + line_height <= self.viewport.height + 0.5
+                })
+                .map(|(_, row)| row.line)
+                .collect();
+            let lines = if whole.is_empty() {
+                rows.iter().map(|row| row.line).collect()
+            } else {
+                whole
+            };
+            return match (lines.first(), lines.last()) {
+                (Some(first), Some(last)) => (*first, *last),
+                _ => (cursor, cursor),
+            };
+        }
+        let (visible, offset) = self.visible_lines();
+        if visible.is_empty() || line_height <= 0.0 {
+            return (cursor, cursor);
+        }
+        let first = if offset < -0.5 && visible.len() > 1 {
+            visible.start + 1
+        } else {
+            visible.start
+        };
+        let first_top = offset + (first - visible.start) as f32 * line_height;
+        let fit = ((self.viewport.height - first_top) / line_height)
+            .floor()
+            .max(1.0) as usize;
+        let last = (first + fit - 1)
+            .min(visible.end.saturating_sub(1))
+            .max(first);
+        (self.folds.buffer_line(first), self.folds.buffer_line(last))
+    }
+
     /// Ctrl+Up and Ctrl+Down: scrolls one line, the cursor stays where it is.
     pub fn scroll_lines(&mut self, lines: f32) {
         let dy = lines * self.viewport.line_height;
