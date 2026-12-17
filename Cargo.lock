@@ -7227,6 +7227,7 @@ dependencies = [
  "pretty_assertions",
  "similar",
  "telaio-editor",
+ "telaio-git",
  "telaio-syntax",
  "telaio-text",
  "telaio-ui",
