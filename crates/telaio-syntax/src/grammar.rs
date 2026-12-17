@@ -91,6 +91,33 @@ const HTML_EXTRA: &str = r#"
 "#;
 
 #[cfg(feature = "xml")]
+// A Maven POM (ted #177): what is read by eye in a dependency. The group in the color of types,
+// the artifact in the color of functions, the scope and the packaging as keywords. The
+// `${properties}` are painted on top (`config.rs`).
+const MAVEN_EXTRA: &str = r#"
+(element (STag (Name) @_tag) (content (CharData) @type) (#eq? @_tag "groupId"))
+(element (STag (Name) @_tag) (content (CharData) @function) (#eq? @_tag "artifactId"))
+(element (STag (Name) @_tag) (content (CharData) @keyword) (#any-of? @_tag "scope" "packaging"))
+"#;
+
+#[cfg(feature = "yaml")]
+// A GitLab CI pipeline (ted #178): the jobs (the keys of the top level) in the color of functions,
+// the words of GitLab as keywords, wherever they are keys. The `$VARIABLES` are painted on top
+// (`config.rs`).
+const GITLAB_EXTRA: &str = r#"
+(stream (document (block_node (block_mapping (block_mapping_pair
+  key: (flow_node (plain_scalar (string_scalar) @function)))))))
+((block_mapping_pair key: (flow_node (plain_scalar (string_scalar) @keyword)))
+  (#any-of? @keyword
+    "stages" "variables" "default" "include" "workflow" "image" "services" "before_script"
+    "after_script" "cache" "script" "rules" "needs" "extends" "stage" "only" "except" "when"
+    "artifacts" "dependencies" "environment" "tags" "trigger" "parallel" "retry" "timeout"
+    "allow_failure" "coverage" "interruptible" "resource_group" "release" "secrets" "pages"
+    "inherit" "id_tokens" "hooks" "if" "changes" "exists" "local" "project" "file" "template"
+    "remote" "component" "paths" "expire_in" "reports" "key" "policy" "name" "entrypoint"))
+"#;
+
+#[cfg(feature = "xml")]
 // The bundled XML query paints attribute names as properties and the values of the XML
 // declaration as numbers or special strings. These keep XML as HTML looks: attribute names as
 // attributes and every value, quotes included, as a string.
@@ -288,6 +315,12 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
     static CSS: OnceLock<Option<Grammar>> = OnceLock::new();
     #[cfg(feature = "yaml")]
     static YAML: OnceLock<Option<Grammar>> = OnceLock::new();
+    #[cfg(feature = "yaml")]
+    static GITLAB_CI: OnceLock<Option<Grammar>> = OnceLock::new();
+    #[cfg(feature = "xml")]
+    static MAVEN: OnceLock<Option<Grammar>> = OnceLock::new();
+    #[cfg(feature = "html")]
+    static JSP: OnceLock<Option<Grammar>> = OnceLock::new();
     #[cfg(feature = "dockerfile")]
     static DOCKERFILE: OnceLock<Option<Grammar>> = OnceLock::new();
     #[cfg(feature = "java")]
@@ -347,6 +380,22 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
             tree_sitter_html::LANGUAGE,
             format!("{}\n{HTML_EXTRA}", tree_sitter_html::HIGHLIGHTS_QUERY),
         ),
+        // JSP is HTML to the grammar; its scriptlets, directives and EL are painted on top.
+        #[cfg(feature = "html")]
+        Language::Jsp => (
+            &JSP,
+            tree_sitter_html::LANGUAGE,
+            format!("{}\n{HTML_EXTRA}", tree_sitter_html::HIGHLIGHTS_QUERY),
+        ),
+        #[cfg(feature = "xml")]
+        Language::Maven => (
+            &MAVEN,
+            tree_sitter_xml::LANGUAGE_XML,
+            format!(
+                "{}\n{XML_EXTRA}\n{MAVEN_EXTRA}",
+                tree_sitter_xml::XML_HIGHLIGHT_QUERY
+            ),
+        ),
         #[cfg(feature = "xml")]
         Language::Xml => (
             &XML,
@@ -394,6 +443,15 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
             &YAML,
             tree_sitter_yaml::LANGUAGE,
             format!("{}\n{YAML_EXTRA}", tree_sitter_yaml::HIGHLIGHTS_QUERY),
+        ),
+        #[cfg(feature = "yaml")]
+        Language::GitLabCi => (
+            &GITLAB_CI,
+            tree_sitter_yaml::LANGUAGE,
+            format!(
+                "{}\n{YAML_EXTRA}\n{GITLAB_EXTRA}",
+                tree_sitter_yaml::HIGHLIGHTS_QUERY
+            ),
         ),
         #[cfg(feature = "dockerfile")]
         Language::Dockerfile => (
@@ -495,6 +553,9 @@ mod tests {
             Css,
             Yaml,
             Helm,
+            Maven,
+            GitLabCi,
+            Jsp,
             Dockerfile,
             Java,
             Kotlin,

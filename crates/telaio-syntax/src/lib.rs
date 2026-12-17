@@ -18,6 +18,7 @@
 //! the highlighters of [`Language::line_highlighter`] work on the text of one line.
 
 mod batch;
+mod config;
 mod editorconfig;
 mod gitignore;
 mod grammar;
@@ -33,6 +34,7 @@ mod symbols;
 mod tree;
 
 pub use batch::highlight_batch_line;
+pub use config::{ConfigTarget, config_reference_at, config_symbols};
 pub use editorconfig::highlight_editorconfig_line;
 pub use gitignore::highlight_gitignore_line;
 pub use highlight::{Highlight, HighlightSpan};

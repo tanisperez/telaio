@@ -146,16 +146,31 @@ impl SyntaxTree {
             }
         }
         let spans = resolve(found, range.clone());
-        if self.inner.language != Language::Helm {
+        let language = self.inner.language;
+        if !matches!(
+            language,
+            Language::Helm | Language::Maven | Language::GitLabCi | Language::Jsp
+        ) {
             return spans;
         }
-        // The template expressions over the YAML, scanned from the start of the first line so
-        // an expression that begins before the range is seen whole.
-        let first = buffer.line_to_byte(buffer.byte_to_line(range.start));
+        // The expressions over the grammar's colors, scanned from the start of the first line so
+        // an expression that begins before the range is seen whole. A JSP scriptlet spans lines:
+        // its page is scanned from the start, up to a bound.
+        let first = match language {
+            Language::Jsp if range.start <= JSP_SCAN_FROM_START => 0,
+            _ => buffer.line_to_byte(buffer.byte_to_line(range.start)),
+        };
         let text = buffer.rope().slice(first..range.end).to_string();
-        crate::helm::overlay(spans, crate::helm::template_spans(&text, first), range)
+        let expressions = match language {
+            Language::Helm => crate::helm::template_spans(&text, first),
+            _ => crate::config::overlay_spans(language, &text, first),
+        };
+        crate::helm::overlay(spans, expressions, range)
     }
 }
+
+/// Up to where a JSP is scanned from its start for its scriptlets: past it, from the line.
+const JSP_SCAN_FROM_START: usize = 512 * 1024;
 
 /// Feeds the text predicates (`#match?`, `#any-of?`) from the rope chunks.
 struct RopeText<'a>(&'a Rope);
@@ -466,6 +481,26 @@ mod tests {
         has(Language::Helm, helm, ".Values.count", Property);
         has(Language::Helm, helm, "{{", Keyword);
         has(Language::Yaml, src, "b", Constant);
+    }
+
+    #[test]
+    fn maven_gitlab_and_jsp_highlights() {
+        let pom = "<project>\n<dependency>\n<groupId>org.x</groupId>\n<artifactId>core</artifactId>\n<version>${v}</version>\n<scope>test</scope>\n</dependency>\n</project>\n";
+        has(Language::Maven, pom, "org.x", Type);
+        has(Language::Maven, pom, "core", Function);
+        has(Language::Maven, pom, "${v}", Constant);
+        has(Language::Maven, pom, "test", Keyword);
+        has(Language::Maven, pom, "project", Tag);
+        let ci = "stages: [build]\nunit-tests:\n  stage: build\n  script: echo $CI_COMMIT_SHA\n";
+        has(Language::GitLabCi, ci, "unit-tests", Function);
+        has(Language::GitLabCi, ci, "stages", Keyword);
+        has(Language::GitLabCi, ci, "script", Keyword);
+        has(Language::GitLabCi, ci, "$CI_COMMIT_SHA", Constant);
+        let jsp = "<div>\n<% if (user != null) { %>\n<p>${user.name}</p>\n<% } %>\n</div>\n";
+        has(Language::Jsp, jsp, "div", Tag);
+        has(Language::Jsp, jsp, "if", Keyword);
+        has(Language::Jsp, jsp, "user", Variable);
+        has(Language::Jsp, jsp, "${", Keyword);
     }
 
     #[test]

@@ -43,13 +43,19 @@ pub enum Language {
     EditorConfig,
     GitIgnore,
     Log,
+    /// A Maven `pom.xml`: XML with its own colors and definitions (ted #177).
+    Maven,
+    /// A `.gitlab-ci.yml`: YAML with its own colors and definitions (ted #178).
+    GitLabCi,
+    /// JavaServer Pages: HTML with scriptlets, directives and EL expressions (ted #180).
+    Jsp,
     PlainText,
 }
 
 impl Language {
     /// Every language, in the order the language menu of the status bar lists them: plain text
     /// first, then by name.
-    pub const ALL: [Language; 27] = [
+    pub const ALL: [Language; 30] = [
         Language::PlainText,
         Language::Batch,
         Language::Css,
@@ -57,15 +63,18 @@ impl Language {
         Language::EditorConfig,
         Language::Env,
         Language::GitIgnore,
+        Language::GitLabCi,
         Language::Helm,
         Language::Html,
         Language::Java,
         Language::JavaScript,
         Language::Json,
+        Language::Jsp,
         Language::Kotlin,
         Language::Log,
         Language::Make,
         Language::Markdown,
+        Language::Maven,
         Language::PowerShell,
         Language::Properties,
         Language::Python,
@@ -94,7 +103,13 @@ impl Language {
             // The other ignore files use the `.gitignore` syntax.
             ".gitignore" | ".dockerignore" | ".npmignore" | ".prettierignore" | ".eslintignore"
             | ".ignore" => return Language::GitIgnore,
+            "pom.xml" => return Language::Maven,
             _ => {}
+        }
+        // `.gitlab-ci.yml`, and the files a pipeline includes named as it (`deploy.gitlab-ci.yml`).
+        let lower = name.to_ascii_lowercase();
+        if lower.ends_with(".gitlab-ci.yml") || lower.ends_with(".gitlab-ci.yaml") {
+            return Language::GitLabCi;
         }
         if is_env_name(name) {
             return Language::Env;
@@ -117,6 +132,7 @@ impl Language {
             "xml" | "svg" | "xsd" | "xsl" | "xslt" | "plist" | "csproj" | "xaml" | "rss"
             | "atom" => Language::Xml,
             "html" | "htm" | "xhtml" => Language::Html,
+            "jsp" | "jspf" | "jspx" | "tag" => Language::Jsp,
             "mk" | "mak" => Language::Make,
             "sh" | "bash" | "zsh" | "ksh" => Language::Shell,
             "py" | "pyw" | "pyi" => Language::Python,
@@ -167,6 +183,9 @@ impl Language {
             Language::Markdown => cfg!(feature = "markdown"),
             Language::Html => cfg!(feature = "html"),
             Language::Xml => cfg!(feature = "xml") || cfg!(feature = "html"),
+            Language::Maven => cfg!(feature = "xml"),
+            Language::GitLabCi => cfg!(feature = "yaml"),
+            Language::Jsp => cfg!(feature = "html"),
             Language::Make => cfg!(feature = "make"),
             Language::Shell => cfg!(feature = "bash"),
             Language::Python => cfg!(feature = "python"),
@@ -218,15 +237,17 @@ impl Language {
             | Language::PowerShell
             | Language::Yaml
             | Language::Helm
+            | Language::GitLabCi
             | Language::Dockerfile
             | Language::EditorConfig
             | Language::GitIgnore
             | Language::Properties
             | Language::Env => Some(Comment::Line("#")),
             Language::Batch => Some(Comment::Line("REM")),
-            Language::Markdown | Language::Xml | Language::Html => {
+            Language::Markdown | Language::Xml | Language::Html | Language::Maven => {
                 Some(Comment::Block("<!--", "-->"))
             }
+            Language::Jsp => Some(Comment::Block("<%--", "--%>")),
             Language::Css => Some(Comment::Block("/*", "*/")),
             Language::Json | Language::Log | Language::PlainText => None,
         }
@@ -242,6 +263,9 @@ impl Language {
             Language::Toml => &[".toml"],
             Language::Markdown => &[".md"],
             Language::Xml => &[".xml", ".svg"],
+            Language::Maven => &["pom.xml"],
+            Language::GitLabCi => &[".gitlab-ci.yml"],
+            Language::Jsp => &[".jsp", ".jspf", ".tag"],
             Language::Html => &[".html", ".htm"],
             Language::Make => &["Makefile", ".mk"],
             Language::Shell => &[".sh", ".bash", ".zsh"],
@@ -275,6 +299,9 @@ impl Language {
             Language::Toml => "TOML",
             Language::Markdown => "Markdown",
             Language::Xml => "XML",
+            Language::Maven => "Maven POM",
+            Language::GitLabCi => "GitLab CI",
+            Language::Jsp => "JSP",
             Language::Html => "HTML",
             Language::Make => "Makefile",
             Language::Shell => "Shell",
@@ -424,6 +451,9 @@ mod tests {
                 | Language::EditorConfig
                 | Language::GitIgnore
                 | Language::Log
+                | Language::Maven
+                | Language::GitLabCi
+                | Language::Jsp
                 | Language::PlainText => {}
             }
         }

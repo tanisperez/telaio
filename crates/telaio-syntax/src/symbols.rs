@@ -34,6 +34,18 @@ pub enum SymbolKind {
     Type,
     /// A Rust macro.
     Macro,
+    /// A dependency of a Maven POM (ted #177).
+    Dependency,
+    /// A plugin of a Maven POM.
+    Plugin,
+    /// A variable: a property of a POM, a variable of a pipeline.
+    Variable,
+    /// A stage of a GitLab CI pipeline (ted #178).
+    Stage,
+    /// A job of a pipeline.
+    Job,
+    /// A hidden job of a pipeline (`.base`) or a YAML anchor (`&base`), to extend or reuse.
+    Template,
 }
 
 impl SymbolKind {
@@ -539,7 +551,9 @@ fn field_type(name: &str, offset: usize, root: Node, text: &str) -> Option<Strin
 
 /// Whether [`file_tags`] knows `language`: it has a grammar with a query of its definitions.
 pub fn has_tags(language: Language) -> bool {
-    language == Language::Java && language.has_grammar() || tags_query(language).is_some()
+    language == Language::Java && language.has_grammar()
+        || matches!(language, Language::Maven | Language::GitLabCi)
+        || tags_query(language).is_some()
 }
 
 /// Kotlin's grammar ships no `tags.scm`: its definitions, written here.
@@ -681,6 +695,9 @@ fn tag_container(node: Node, text: &str) -> Option<String> {
 pub fn file_tags(language: Language, text: &str) -> Option<Vec<Symbol>> {
     if language == Language::Java {
         return file_symbols(language, text).map(|symbols| symbols.symbols);
+    }
+    if matches!(language, Language::Maven | Language::GitLabCi) {
+        return Some(crate::config::config_symbols(language, text));
     }
     let query = tags_query(language)?;
     let tree = parse(language, text)?;
