@@ -28,6 +28,7 @@ pub struct IconButton {
     box_size: Option<f32>,
     icon_size: Option<f32>,
     disabled: bool,
+    selected: bool,
     tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
@@ -45,6 +46,7 @@ impl IconButton {
             box_size: None,
             icon_size: None,
             disabled: false,
+            selected: false,
             tooltip: None,
             on_click: None,
         }
@@ -83,6 +85,13 @@ impl IconButton {
         self
     }
 
+    /// Shows the button as a toggle that is on: `accent_subtle` behind an `accent_text` icon, as
+    /// the panel toggles of a status bar (ted #181, the explorer's Follow the opened file).
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
     /// Sets the click handler.
     pub fn on_click(
         mut self,
@@ -116,7 +125,12 @@ impl IconButton {
             .text_color(palette.fg_muted)
             .disabled(self.disabled)
             // The fixed text color hides the theme's disabled look, so dim it like the buttons.
-            .when(self.disabled, |button| button.opacity(DISABLED_OPACITY));
+            .when(self.disabled, |button| button.opacity(DISABLED_OPACITY))
+            .when(self.selected, |button| {
+                button
+                    .bg(palette.accent_subtle)
+                    .text_color(palette.accent_text)
+            });
         if let Some(size) = self.box_size {
             button = button.size(px(size));
         } else if self.icon_size.is_some() {
