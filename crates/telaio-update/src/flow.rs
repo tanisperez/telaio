@@ -10,9 +10,14 @@ use std::time::Duration;
 
 use crate::{Platform, UpdateError, UpdaterConfig, install};
 
-/// Delay between startup and the single automatic check, so it never competes with the first
-/// frames. There is no timer or polling after that.
+/// Delay between startup and the first automatic check, so it never competes with the first
+/// frames.
 pub const STARTUP_DELAY: Duration = Duration::from_secs(10);
+
+/// How long a window left open waits between two automatic checks while no update was found
+/// (ted #190: a copy open for days never heard of a new version). One timer, nothing else runs
+/// meanwhile.
+pub const RECHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Whether this build has an updater: built with the updater flag set to `github` and running on
 /// a platform with an installable asset. `build_flag` is the app's
@@ -258,7 +263,10 @@ pub fn check_and_download(
 }
 
 /// The [`ReadyUpdate`] of a newer version: `download` runs for an installed copy, never for a
-/// `portable` one, which keeps no file.
+/// `portable` one, which keeps no file. A download that fails (the network, a full disk, an
+/// antivirus that holds the installer) still announces the version, as for a portable copy, with
+/// the release page to get it by hand: a failed download used to leave the user unaware of the
+/// version (ted #190).
 fn ready_update(
     version: String,
     notes_url: String,
@@ -269,7 +277,13 @@ fn ready_update(
         log::info!("portable copy, not downloading the installer");
         None
     } else {
-        Some(download()?)
+        match download() {
+            Ok(path) => Some(path),
+            Err(error) => {
+                log::warn!("downloading the update failed, announcing it only: {error}");
+                None
+            }
+        }
     };
     Ok(ReadyUpdate {
         version,
@@ -590,9 +604,10 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_download_is_an_error() {
-        let result = ready_with(false, || Err(UpdateError::Network("down".to_string())));
-        assert!(result.is_err());
+    fn a_failed_download_still_announces_the_version() {
+        let ready = ready_with(false, || Err(UpdateError::Network("down".to_string()))).unwrap();
+        assert_eq!(ready, portable_ready("0.2.0"));
+        assert!(ready.is_manual_download());
     }
 
     #[test]
