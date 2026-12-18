@@ -246,6 +246,7 @@ mod tests {
         assert_eq!(d("src/main.rs"), Language::Rust);
         assert_eq!(d("a/app.MJS"), Language::JavaScript);
         assert_eq!(d("x.json"), Language::Json);
+        assert_eq!(d("order.avsc"), Language::Avro);
         assert_eq!(d("Cargo.toml"), Language::Toml);
         assert_eq!(d("Cargo.lock"), Language::Toml);
         assert_eq!(d("README.md"), Language::Markdown);

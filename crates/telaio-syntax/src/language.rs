@@ -19,6 +19,8 @@ pub enum Language {
     Rust,
     JavaScript,
     Json,
+    /// An Avro schema (`.avsc`): JSON with its own name and icon (ted #183).
+    Avro,
     Toml,
     Markdown,
     Xml,
@@ -55,8 +57,9 @@ pub enum Language {
 impl Language {
     /// Every language, in the order the language menu of the status bar lists them: plain text
     /// first, then by name.
-    pub const ALL: [Language; 30] = [
+    pub const ALL: [Language; 31] = [
         Language::PlainText,
+        Language::Avro,
         Language::Batch,
         Language::Css,
         Language::Dockerfile,
@@ -127,6 +130,7 @@ impl Language {
             "rs" => Language::Rust,
             "js" | "mjs" | "cjs" | "jsx" => Language::JavaScript,
             "json" | "jsonc" | "geojson" | "webmanifest" => Language::Json,
+            "avsc" => Language::Avro,
             "toml" => Language::Toml,
             "md" | "markdown" | "mdown" => Language::Markdown,
             "xml" | "svg" | "xsd" | "xsl" | "xslt" | "plist" | "csproj" | "xaml" | "rss"
@@ -175,7 +179,7 @@ impl Language {
     /// [`Language::line_highlighter`] nor plain text).
     pub fn has_grammar(self) -> bool {
         match self {
-            Language::Json => true,
+            Language::Json | Language::Avro => true,
             Language::Rust => cfg!(feature = "rust"),
             Language::JavaScript => cfg!(feature = "javascript"),
             Language::TypeScript | Language::Tsx => cfg!(feature = "typescript"),
@@ -249,7 +253,7 @@ impl Language {
             }
             Language::Jsp => Some(Comment::Block("<%--", "--%>")),
             Language::Css => Some(Comment::Block("/*", "*/")),
-            Language::Json | Language::Log | Language::PlainText => None,
+            Language::Json | Language::Avro | Language::Log | Language::PlainText => None,
         }
     }
 
@@ -260,6 +264,7 @@ impl Language {
             Language::Rust => &[".rs"],
             Language::JavaScript => &[".js", ".mjs", ".cjs", ".jsx"],
             Language::Json => &[".json"],
+            Language::Avro => &[".avsc"],
             Language::Toml => &[".toml"],
             Language::Markdown => &[".md"],
             Language::Xml => &[".xml", ".svg"],
@@ -296,6 +301,7 @@ impl Language {
             Language::Rust => "Rust",
             Language::JavaScript => "JavaScript",
             Language::Json => "JSON",
+            Language::Avro => "Avro",
             Language::Toml => "TOML",
             Language::Markdown => "Markdown",
             Language::Xml => "XML",
@@ -428,6 +434,7 @@ mod tests {
                 Language::Rust
                 | Language::JavaScript
                 | Language::Json
+                | Language::Avro
                 | Language::Toml
                 | Language::Markdown
                 | Language::Xml

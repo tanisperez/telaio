@@ -358,7 +358,8 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
                 tree_sitter_javascript::HIGHLIGHT_QUERY
             ),
         ),
-        Language::Json => (
+        // An Avro schema is JSON to the grammar.
+        Language::Json | Language::Avro => (
             &JSON,
             tree_sitter_json::LANGUAGE,
             format!("{}\n{JSON_EXTRA}", tree_sitter_json::HIGHLIGHTS_QUERY),
@@ -541,6 +542,7 @@ mod tests {
             Rust,
             JavaScript,
             Json,
+            Avro,
             Toml,
             Markdown,
             Xml,
