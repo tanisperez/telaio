@@ -890,6 +890,9 @@ impl Render for CompareView {
                         .min_w_0()
                         .h_full()
                         .relative()
+                        // The marks of blocks scrolled out of sight must not paint over the
+                        // header and the tabs (ted #191).
+                        .overflow_hidden()
                         .child(self.left.clone())
                         .children(empty_marks(&shapes, false, &palette)),
                 )
@@ -899,6 +902,9 @@ impl Render for CompareView {
                         .min_w_0()
                         .h_full()
                         .relative()
+                        // The marks of blocks scrolled out of sight must not paint over the
+                        // header and the tabs (ted #191).
+                        .overflow_hidden()
                         .child(self.right.clone())
                         .children(empty_marks(&shapes, true, &palette)),
                 )
