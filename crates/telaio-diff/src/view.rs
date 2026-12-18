@@ -486,14 +486,19 @@ impl CompareView {
     }
 
     /// Scrolls the right side so the current block sits near the top, and the left with it.
-    fn show_current(&mut self, cx: &mut Context<Self>) {
+    /// Scrolls to the current block. `false` when the editors are not laid out yet (a comparer
+    /// built in this frame, ted #197): their height is unknown, so the scroll would stay at 0.
+    fn show_current(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(lines) = self
             .blocks
             .get(self.current)
             .map(|block| block.right.clone())
         else {
-            return;
+            return true;
         };
+        if self.right.read(cx).state.viewport.height <= 0.0 {
+            return false;
+        }
         self.right.update(cx, |editor, cx| {
             let state = &mut editor.state;
             let line_height = f64::from(state.viewport.line_height).max(1.0);
@@ -503,6 +508,7 @@ impl CompareView {
             cx.notify();
         });
         self.sync_scroll(true, cx);
+        true
     }
 
     /// Each block's top and bottom on the left and on the right, relative to the editors' top.
@@ -613,7 +619,9 @@ impl CompareView {
             }
         }
         let mut buttons = Vec::new();
-        for (index, shape) in shapes.iter().enumerate() {
+        // A right side that cannot be edited (a commit's file, ted #197) takes no `»`.
+        let revertible = !self.right.read(cx).state.read_only;
+        for (index, shape) in shapes.iter().enumerate().filter(|_| revertible) {
             let top = shape.left.0 + (line_height - STRIP_BUTTON) / 2.0;
             if top + STRIP_BUTTON < 0.0 || top > visible {
                 continue;
@@ -779,8 +787,10 @@ impl CompareView {
 
 impl Render for CompareView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if std::mem::take(&mut self.scroll_pending) {
-            self.show_current(cx);
+        if std::mem::take(&mut self.scroll_pending) && !self.show_current(cx) {
+            // Once the editors have their size.
+            self.scroll_pending = true;
+            cx.on_next_frame(window, |_, _, cx| cx.notify());
         }
         self.paint_lines(cx);
         let palette = cx.palette();

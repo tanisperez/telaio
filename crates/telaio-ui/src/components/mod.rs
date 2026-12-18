@@ -56,7 +56,9 @@ pub use code_editor::CodeEditor;
 pub use control_halo::{
     LabelledControl, checkbox_halo, labelled_checkbox, labelled_radio, radio_halo,
 };
-pub use data_table::{DataAlign, DataCell, DataColumn, DataSort, DataTable, VirtualDataTable};
+pub use data_table::{
+    ColumnResize, DataAlign, DataCell, DataColumn, DataSort, DataTable, VirtualDataTable,
+};
 pub use document_tabs::{DocumentTab, DocumentTabs};
 pub use edit_menu::{
     EditActions, EditState, edit_entries, edit_menu_area, edit_menu_area_with, input_edit_state,

@@ -319,6 +319,14 @@ impl Repo {
         Ok(name.zip(email).map(|(name, email)| Author { name, email }))
     }
 
+    /// The web page of the `origin` remote when it is on GitHub or GitLab
+    /// (`https://github.com/owner/repo`), to link the `#123` of a commit message to its issue
+    /// (ted #197). `None` for another host, or without that remote.
+    pub fn issues_url(&self) -> Option<String> {
+        let remote = self.config("remote.origin.url").ok().flatten()?;
+        web_url(&remote)
+    }
+
     pub(crate) fn config(&self, key: &str) -> Result<Option<String>, GitError> {
         match self.run(&["config", "--get", key]) {
             Ok(output) => {
@@ -330,6 +338,35 @@ impl Repo {
             Err(err) => Err(err),
         }
     }
+}
+
+/// The web page of a GitHub or GitLab remote, from its SSH or HTTPS URL.
+fn web_url(remote: &str) -> Option<String> {
+    let remote = remote.trim();
+    let rest = remote
+        .strip_prefix("https://")
+        .or_else(|| remote.strip_prefix("http://"))
+        .or_else(|| remote.strip_prefix("ssh://"))
+        .map(|rest| {
+            rest.rsplit_once('@')
+                .map_or(rest, |(_, host)| host)
+                .to_string()
+        })
+        .or_else(|| {
+            // scp-like syntax: git@github.com:owner/repo.git
+            let (user_host, path) = remote.split_once(':')?;
+            let host = user_host
+                .rsplit_once('@')
+                .map_or(user_host, |(_, host)| host);
+            Some(format!("{host}/{path}"))
+        })?;
+    let (host, path) = rest.split_once('/')?;
+    let host = host.split(':').next().unwrap_or(host);
+    if host != "github.com" && host != "gitlab.com" {
+        return None;
+    }
+    let path = path.trim_end_matches('/').trim_end_matches(".git");
+    (path.contains('/')).then(|| format!("https://{host}/{path}"))
 }
 
 /// Whether `selector` (a file or a folder, repo relative) is `path` or contains it.
@@ -350,5 +387,30 @@ fn delete_path(path: &Path) -> Result<(), GitError> {
     match result {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod web_url_tests {
+    use super::web_url;
+
+    #[test]
+    fn github_and_gitlab_remotes_give_their_page() {
+        let page = Some("https://github.com/tanisperez/ted".to_string());
+        assert_eq!(web_url("git@github.com:tanisperez/ted.git"), page);
+        assert_eq!(web_url("https://github.com/tanisperez/ted.git"), page);
+        assert_eq!(web_url("https://user@github.com/tanisperez/ted"), page);
+        assert_eq!(web_url("ssh://git@github.com/tanisperez/ted.git"), page);
+        assert_eq!(
+            web_url("git@gitlab.com:group/sub/project.git"),
+            Some("https://gitlab.com/group/sub/project".to_string())
+        );
+    }
+
+    #[test]
+    fn other_hosts_and_paths_give_nothing() {
+        assert_eq!(web_url("git@example.com:a/b.git"), None);
+        assert_eq!(web_url("/home/me/repo"), None);
+        assert_eq!(web_url("https://github.com/alone"), None);
     }
 }

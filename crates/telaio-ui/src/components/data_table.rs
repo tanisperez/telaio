@@ -14,8 +14,15 @@
 //! its rows and tells the table which column is the sorted one.
 //!
 //! [`VirtualDataTable`] is the same table for lists that do not fit in memory as elements, up to
-//! millions of rows: it asks the app for the rows of the visible range only.
+//! millions of rows: it asks the app for the rows of the visible range only. It can also select a
+//! row, answer a click on one, drop its card ([`VirtualDataTable::frameless`]) to fill a pane, and
+//! let the user resize its fixed columns from the header (ted #197): a
+//! [`DataColumn::resizable`] column gets a handle on its edge next to its neighbour; dragging it
+//! calls the app's [`VirtualDataTable::on_resize`] with the new width, the release says when to
+//! save the widths, and a double click asks the app to fit the column to its content. The widths
+//! stay with the app, as the sort does.
 
+use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -47,6 +54,12 @@ const SORT_ICON_GAP: f32 = 4.0;
 const NEUTRAL_SORT_ICON_OPACITY: f32 = 0.5;
 /// Opacity of the rule under each body row, over the card.
 const ROW_RULE_OPACITY: f32 = 0.55;
+/// The width of the band a column's edge is dragged from, centered on the gap.
+const RESIZE_HANDLE_WIDTH: f32 = 8.0;
+/// The least width a dragged column keeps.
+const RESIZE_MIN_WIDTH: f32 = 40.0;
+/// The height of the mark of a column's edge in the header.
+const RESIZE_MARK_HEIGHT: f32 = 14.0;
 
 /// The sizes one flavor of table is laid out with.
 #[derive(Debug, Clone, Copy)]
@@ -83,6 +96,32 @@ const VIRTUAL_LOOK: Look = Look {
 
 /// A header click handler, called with the index of the column to sort by.
 type SortHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+/// Called as a column's edge is dragged, released or double clicked.
+type ResizeHandler = Rc<dyn Fn(ColumnResize, &mut Window, &mut App)>;
+/// Called with the index of the row clicked.
+type RowClickHandler = Rc<dyn Fn(usize, &ClickEvent, &mut Window, &mut App)>;
+
+/// A change to a column's width from the header of a [`VirtualDataTable`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ColumnResize {
+    /// The column's edge is being dragged: its new width, never under the least width.
+    Drag { column: usize, width: f32 },
+    /// The drag ended: the time to save the widths.
+    End { column: usize },
+    /// The edge was double clicked: the app fits the column to its content.
+    Fit { column: usize },
+}
+
+/// The drag of a column's edge going on: the column, where the pointer and the width started, and
+/// which way the width grows (a column right of the flexible one grows as its left edge moves
+/// left).
+#[derive(Debug, Clone, Copy)]
+struct ColumnDrag {
+    column: usize,
+    start_x: Pixels,
+    start_width: f32,
+    sign: f32,
+}
 /// The column a table is sorted by, with its direction.
 pub type DataSort = (usize, SortOrder);
 
@@ -113,6 +152,7 @@ pub struct DataColumn {
     width: Width,
     align: DataAlign,
     sortable: bool,
+    resizable: bool,
 }
 
 impl DataColumn {
@@ -123,6 +163,7 @@ impl DataColumn {
             width: Width::Flex,
             align: DataAlign::Left,
             sortable: false,
+            resizable: false,
         }
     }
 
@@ -152,6 +193,46 @@ impl DataColumn {
         self.sortable = true;
         self
     }
+
+    /// Lets a fixed column of a [`VirtualDataTable`] be resized from the header, see
+    /// [`VirtualDataTable::on_resize`]. A flexible column is never resized: it takes what the
+    /// others leave.
+    pub fn resizable(mut self) -> Self {
+        self.resizable = true;
+        self
+    }
+
+    /// The fixed width, when the column has one.
+    fn fixed_width(&self) -> Option<f32> {
+        match self.width {
+            Width::Fixed(width) => Some(width),
+            Width::Flex => None,
+        }
+    }
+}
+
+/// The column the edge between columns `left` and `left + 1` resizes, if any, and whether its
+/// handle sits on that column's left edge. Left of the flexible column an edge resizes the column
+/// before it; right of it, the column after it, so the flexible column takes up the difference and
+/// every column has one handle at most.
+fn edge_owner(columns: &[DataColumn], left: usize) -> Option<(usize, bool)> {
+    columns.get(left + 1)?;
+    let after_flex = columns[..=left]
+        .iter()
+        .any(|column| column.fixed_width().is_none());
+    let (column, on_left) = if after_flex {
+        (left + 1, true)
+    } else {
+        (left, false)
+    };
+    let owner = &columns[column];
+    (owner.resizable && owner.fixed_width().is_some()).then_some((column, on_left))
+}
+
+/// The width a drag gives a column that was `start` wide, the pointer having moved `moved` and the
+/// width growing with `sign`.
+fn dragged_width(start: f32, moved: f32, sign: f32) -> f32 {
+    (start + sign * moved).max(RESIZE_MIN_WIDTH)
 }
 
 /// A cell's content: plain text or a caller-supplied element (a badge next to a name).
@@ -297,6 +378,20 @@ fn line(
     height: f32,
     text_size: f32,
 ) -> Div {
+    line_with(columns, cells, Vec::new(), look, height, text_size)
+}
+
+/// [`line`], with `extras` placed in the cell of the same index over its content (the handles of
+/// the header).
+fn line_with(
+    columns: &[DataColumn],
+    cells: Vec<Option<AnyElement>>,
+    extras: Vec<Option<AnyElement>>,
+    look: Look,
+    height: f32,
+    text_size: f32,
+) -> Div {
+    let mut extras = extras.into_iter();
     // `w_full`: a virtualized row is laid out on its own, and would otherwise be as wide as
     // its content, giving the flex column a different width on every row.
     let mut row = h_flex()
@@ -317,6 +412,9 @@ fn line(
         }
         if let Some(element) = cell {
             slot = slot.child(element);
+        }
+        if let Some(Some(extra)) = extras.next() {
+            slot = slot.relative().child(extra);
         }
         row = row.child(slot);
     }
@@ -563,6 +661,10 @@ pub struct VirtualDataTable {
     row_background: Option<RowBackgroundFn>,
     scroll_handle: Option<UniformListScrollHandle>,
     empty_message: Option<SharedString>,
+    selected: Option<usize>,
+    on_row_click: Option<RowClickHandler>,
+    on_resize: Option<ResizeHandler>,
+    frameless: bool,
 }
 
 impl VirtualDataTable {
@@ -586,6 +688,10 @@ impl VirtualDataTable {
             row_background: None,
             scroll_handle: None,
             empty_message: None,
+            selected: None,
+            on_row_click: None,
+            on_resize: None,
+            frameless: false,
         }
     }
 
@@ -635,6 +741,172 @@ impl VirtualDataTable {
         self.empty_message = Some(message.into());
         self
     }
+
+    /// Paints row `index` as the selected one, in `list_active`, over any `row_background`.
+    pub fn selected(mut self, index: Option<usize>) -> Self {
+        self.selected = index;
+        self
+    }
+
+    /// Called with the row's index when a row is clicked; the rows then show the pointer.
+    pub fn on_row_click(
+        mut self,
+        handler: impl Fn(usize, &ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_row_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Called as the user drags the edge of a [`DataColumn::resizable`] column in the header
+    /// ([`ColumnResize::Drag`] with its new width, then [`ColumnResize::End`]), or double clicks
+    /// it ([`ColumnResize::Fit`]). The app keeps the widths and gives them back as the columns'
+    /// [`DataColumn::width`]. Without a handler no edge can be dragged.
+    pub fn on_resize(
+        mut self,
+        handler: impl Fn(ColumnResize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_resize = Some(Rc::new(handler));
+        self
+    }
+
+    /// Drops the card (its border, corners, background and the rules between rows), for a table
+    /// that fills a pane of its own.
+    pub fn frameless(mut self, frameless: bool) -> Self {
+        self.frameless = frameless;
+        self
+    }
+}
+
+/// The handles of the header's resizable edges, one per cell (most of them `None`). Pressing one
+/// starts a drag in `drag`, a double click asks the app to fit the column.
+fn resize_handles(
+    columns: &[DataColumn],
+    look: Look,
+    drag: &Entity<Option<ColumnDrag>>,
+    dragging: Option<usize>,
+    on_resize: &ResizeHandler,
+    palette: &Palette,
+) -> Vec<Option<AnyElement>> {
+    let mut handles: Vec<Option<AnyElement>> = columns.iter().map(|_| None).collect();
+    for left in 0..columns.len().saturating_sub(1) {
+        let Some((column, on_left)) = edge_owner(columns, left) else {
+            continue;
+        };
+        let start_width = columns[column].fixed_width().unwrap_or(RESIZE_MIN_WIDTH);
+        let offset = px(-(look.gap + RESIZE_HANDLE_WIDTH) / 2.0);
+        let active = dragging == Some(column);
+        let (mark, accent) = (palette.border, palette.accent);
+        let drag = drag.clone();
+        let on_resize = Rc::clone(on_resize);
+        let handle = div()
+            .id(("column-resize", column))
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(px(RESIZE_HANDLE_WIDTH))
+            .when(on_left, |handle| handle.left(offset))
+            .when(!on_left, |handle| handle.right(offset))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor(CursorStyle::ResizeLeftRight)
+            .group("resize")
+            .child(
+                div()
+                    .w(px(1.0))
+                    .h(px(RESIZE_MARK_HEIGHT))
+                    .bg(if active { accent } else { mark })
+                    .group_hover("resize", move |style| style.bg(accent).w(px(2.0))),
+            )
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                cx.stop_propagation();
+                if event.click_count >= 2 {
+                    on_resize(ColumnResize::Fit { column }, window, cx);
+                    return;
+                }
+                let sign = if on_left { -1.0 } else { 1.0 };
+                drag.update(cx, |drag, cx| {
+                    *drag = Some(ColumnDrag {
+                        column,
+                        start_x: event.position.x,
+                        start_width,
+                        sign,
+                    });
+                    cx.notify();
+                });
+            });
+        handles[column] = Some(handle.into_any_element());
+    }
+    handles
+}
+
+/// While a column's edge is dragged, listens to the whole window in the capture phase for the
+/// moves and the release, as [`super::Splitter`] does, and shows the resize cursor everywhere.
+fn column_drag_tracker(
+    state: ColumnDrag,
+    drag: Entity<Option<ColumnDrag>>,
+    on_resize: ResizeHandler,
+) -> Canvas<()> {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            window.set_window_cursor_style(CursorStyle::ResizeLeftRight);
+            let ended = Rc::new(Cell::new(false));
+            let release = {
+                let (ended, drag, on_resize) =
+                    (Rc::clone(&ended), drag.clone(), Rc::clone(&on_resize));
+                Rc::new(move |window: &mut Window, cx: &mut App| {
+                    if ended.replace(true) {
+                        return;
+                    }
+                    drag.update(cx, |drag, cx| {
+                        *drag = None;
+                        cx.notify();
+                    });
+                    on_resize(
+                        ColumnResize::End {
+                            column: state.column,
+                        },
+                        window,
+                        cx,
+                    );
+                })
+            };
+            window.on_mouse_event({
+                let (ended, release, on_resize) = (
+                    Rc::clone(&ended),
+                    Rc::clone(&release),
+                    Rc::clone(&on_resize),
+                );
+                move |event: &MouseMoveEvent, phase, window, cx| {
+                    if !phase.capture() || ended.get() {
+                        return;
+                    }
+                    if event.dragging() {
+                        let moved = f32::from(event.position.x - state.start_x);
+                        let width = dragged_width(state.start_width, moved, state.sign);
+                        on_resize(
+                            ColumnResize::Drag {
+                                column: state.column,
+                                width,
+                            },
+                            window,
+                            cx,
+                        );
+                    } else {
+                        release(window, cx);
+                    }
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase.capture() && event.button == MouseButton::Left {
+                    release(window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_full()
 }
 
 impl RenderOnce for VirtualDataTable {
@@ -651,8 +923,27 @@ impl RenderOnce for VirtualDataTable {
             row_background,
             scroll_handle,
             empty_message,
+            selected,
+            on_row_click,
+            on_resize,
+            frameless,
         } = self;
         let look = VIRTUAL_LOOK;
+        let drag =
+            window.use_keyed_state((id.clone(), "column-drag"), cx, |_, _| None::<ColumnDrag>);
+        let dragging = drag.read(cx).map(|state| state.column);
+        let handles = match &on_resize {
+            Some(on_resize) => resize_handles(&columns, look, &drag, dragging, on_resize, &palette),
+            None => Vec::new(),
+        };
+        let tracker = match (*drag.read(cx), &on_resize) {
+            (Some(state), Some(on_resize)) => Some(column_drag_tracker(
+                state,
+                drag.clone(),
+                Rc::clone(on_resize),
+            )),
+            _ => None,
+        };
         let table_min_width = min_width(&columns, look);
 
         // Keyed by the table's id, like the scroll state of the plain table.
@@ -663,9 +954,10 @@ impl RenderOnce for VirtualDataTable {
                 .clone()
         });
 
-        let header_row = line(
+        let header_row = line_with(
             &columns,
             header_cells(&columns, sort, on_sort.as_ref(), &palette),
+            handles,
             look,
             look.header_height,
             HEADER_TEXT_SIZE,
@@ -690,7 +982,7 @@ impl RenderOnce for VirtualDataTable {
                 .into_any_element()
         } else {
             let rule = palette.border.opacity(ROW_RULE_OPACITY);
-            let hover = palette.hover;
+            let (hover, active) = (palette.hover, palette.list_active);
             let columns = Rc::new(columns);
             let tabular = FontFeatures(Arc::new(vec![("tnum".to_string(), 1)]));
             let list = uniform_list((id.clone(), "rows"), row_count, move |range, window, cx| {
@@ -701,7 +993,12 @@ impl RenderOnce for VirtualDataTable {
                     .map(|(offset, cells)| {
                         let index = start + offset;
                         let background = row_background.as_ref().and_then(|f| f(index));
+                        let background = match selected == Some(index) {
+                            true => Some(background.map_or(active, |color| color.blend(active))),
+                            false => background,
+                        };
                         let hover = background.map_or(hover, |color| color.blend(hover));
+                        let on_row_click = on_row_click.clone();
                         line(
                             &columns,
                             body_cells(cells, columns.len()),
@@ -710,12 +1007,16 @@ impl RenderOnce for VirtualDataTable {
                             look.body_text,
                         )
                         .id(("row", index))
-                        .border_b_1()
-                        .border_color(rule)
+                        .when(!frameless, |row| row.border_b_1().border_color(rule))
                         .font_features(tabular.clone())
                         .when(mono, |row| row.font_family(MONO_FAMILY))
                         .when_some(background, |row, color| row.bg(color))
                         .hover(move |style| style.bg(hover))
+                        .when_some(on_row_click, |row, handler| {
+                            row.cursor_pointer().on_click(move |event, window, cx| {
+                                handler(index, event, window, cx)
+                            })
+                        })
                     })
                     .collect()
             })
@@ -745,10 +1046,13 @@ impl RenderOnce for VirtualDataTable {
             .relative()
             .size_full()
             .min_h_0()
-            .border_1()
-            .border_color(palette.border)
-            .rounded(px(RADIUS_LG))
-            .bg(palette.raised)
+            .when(!frameless, |table| {
+                table
+                    .border_1()
+                    .border_color(palette.border)
+                    .rounded(px(RADIUS_LG))
+                    .bg(palette.raised)
+            })
             .overflow_hidden()
             .child(
                 div()
@@ -770,6 +1074,7 @@ impl RenderOnce for VirtualDataTable {
             )
             .children(scrollbar)
             .child(sideways)
+            .children(tracker)
     }
 }
 
@@ -777,8 +1082,42 @@ impl RenderOnce for VirtualDataTable {
 mod tests {
     use super::{
         DATA_TABLE_COL_GAP, DATA_TABLE_FLEX_MIN_WIDTH, DATA_TABLE_NUMERIC_COL_WIDTH,
-        DATA_TABLE_PADDING_X, DataAlign, DataColumn, TABLE_LOOK, VIRTUAL_LOOK, Width, min_width,
+        DATA_TABLE_PADDING_X, DataAlign, DataColumn, RESIZE_MIN_WIDTH, TABLE_LOOK, VIRTUAL_LOOK,
+        Width, dragged_width, edge_owner, min_width,
     };
+
+    #[test]
+    fn an_edge_resizes_the_fixed_resizable_column_next_to_it() {
+        let columns = [
+            DataColumn::new("Message"),
+            DataColumn::new("Author").width(150.0).resizable(),
+            DataColumn::new("Date").width(110.0),
+            DataColumn::new("Id").width(70.0).resizable(),
+        ];
+        // Right of the flexible Message, each edge drags the left edge of the column after it.
+        assert_eq!(edge_owner(&columns, 0), Some((1, true)));
+        // Date is not resizable.
+        assert_eq!(edge_owner(&columns, 1), None);
+        assert_eq!(edge_owner(&columns, 2), Some((3, true)));
+        assert_eq!(edge_owner(&columns, 3), None);
+        // Left of the flexible column, the edge drags the right edge of the column before it.
+        let first = [
+            DataColumn::new("#").width(40.0).resizable(),
+            DataColumn::new("Name"),
+        ];
+        assert_eq!(edge_owner(&first, 0), Some((0, false)));
+        assert_eq!(
+            edge_owner(&[DataColumn::new("A"), DataColumn::new("B")], 0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_dragged_width_follows_the_pointer_down_to_the_least_width() {
+        assert_eq!(dragged_width(150.0, 30.0, 1.0), 180.0);
+        assert_eq!(dragged_width(150.0, 30.0, -1.0), 120.0);
+        assert_eq!(dragged_width(150.0, -500.0, 1.0), RESIZE_MIN_WIDTH);
+    }
 
     #[test]
     fn min_width_adds_padding_widths_and_gaps() {
