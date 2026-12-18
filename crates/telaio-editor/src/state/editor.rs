@@ -167,6 +167,9 @@ pub struct EditorState {
     /// The indentation when the text has none to detect, set by the app from the settings of its
     /// language (ted #84). `None`: the global one of [`set_indentation`].
     pub default_indent: Option<Indent>,
+    /// The column of the ruler for this document, over the `ruler` of [`crate::EditorDisplay`]
+    /// (ted #185: an `.editorconfig`'s `max_line_length`); `Some(0)` hides it.
+    pub ruler_override: Option<usize>,
     /// The rows of the lines wrapped so far, for the current text and width.
     wrap_cache: WrapCache,
     /// The cursor was placed before the editor had a size (a match shown in a file that was

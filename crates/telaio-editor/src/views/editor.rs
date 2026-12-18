@@ -2865,8 +2865,9 @@ impl Element for EditorElement {
                     }
                 }
             }
-            let ruler = (display.ruler > 0)
-                .then(|| (text_left - scroll_x + char_width * display.ruler as f32).round())
+            let ruler_column = state.ruler_override.unwrap_or(display.ruler);
+            let ruler = (ruler_column > 0)
+                .then(|| (text_left - scroll_x + char_width * ruler_column as f32).round())
                 .filter(|x| *x >= text_left)
                 .map(|x| Bounds::new(point(x, bounds.top()), size(px(1.0), bounds.size.height)));
             let gutter_border = (display.indent_guides && display.line_numbers).then(|| {
