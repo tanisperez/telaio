@@ -7,8 +7,9 @@
 //! the visible columns, assuming the editor font is monospaced, so a one line 1 MB JSON costs the
 //! same as a short line.
 //!
-//! The cursor does not blink: a blink timer would repaint the window twice a second while idle,
-//! which the performance rules forbid.
+//! The cursor blinks only when the app asks for it ([`EditorDisplay::cursor_blink`], ted #195),
+//! while the editor has the focus in the active window, and stops, visible, after
+//! [`BLINK_STOP_AFTER`] without a change: an idle window repaints nothing.
 //!
 //! Text comes in through gpui's input handler ([`EntityInputHandler`]), so typing, dead keys and
 //! input methods (with their marked text) work as in any native field; editing keys (Enter, Tab,
@@ -65,6 +66,12 @@ const MIN_THUMB: f32 = 24.0;
 const MAX_THUMB_SHARE: f32 = 0.9;
 /// Width of the text cursor, in pixels.
 const CURSOR_WIDTH: f32 = 2.0;
+/// Height of the underline cursor.
+const UNDERLINE_CURSOR_HEIGHT: f32 = 2.0;
+/// How long the blinking cursor stays on, and off: GTK's rhythm.
+const BLINK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(530);
+/// The cursor stops blinking, visible, this long after the last change of the text or the cursor.
+const BLINK_STOP_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 /// The opacity of Vim's block cursor, so the character under it still reads.
 const BLOCK_CURSOR_ALPHA: f32 = 0.55;
 /// The x of the git change marks from the left of the gutter.
@@ -377,6 +384,34 @@ pub struct EditorDisplay {
     pub occurrences: Option<OccurrenceColor>,
     /// Vim key bindings: normal, insert and visual mode (ted #163, `state::vim`).
     pub vim: bool,
+    /// The shape of the cursor, also in Vim's insert mode (its normal mode keeps a block).
+    pub cursor_shape: CursorShape,
+    /// Whether the cursor blinks (ted #195).
+    pub cursor_blink: bool,
+}
+
+/// The shape of the cursor, as in terminals (ted #195).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CursorShape {
+    /// A thin bar before the character.
+    #[default]
+    Bar,
+    /// A block over the character, which shows in the background color.
+    Block,
+    /// A line under the character.
+    Underline,
+}
+
+/// The blinking of the cursor: on or off now, and since when nothing changed.
+struct Blink {
+    visible: bool,
+    /// The cursor, its other cursors and the text version last painted: a change shows the
+    /// cursor and starts the count to [`BLINK_STOP_AFTER`] again.
+    key: (usize, usize, u64),
+    since: std::time::Instant,
+    /// Whether the timer runs.
+    running: bool,
+    task: Option<Task<()>>,
 }
 
 impl Default for EditorDisplay {
@@ -393,6 +428,8 @@ impl Default for EditorDisplay {
             ruler: 0,
             occurrences: None,
             vim: false,
+            cursor_shape: CursorShape::Bar,
+            cursor_blink: false,
         }
     }
 }
@@ -461,6 +498,8 @@ pub struct EditorView {
     pub(crate) replace_input: Option<Entity<InputState>>,
     /// This editor's own display, over the app's global one ([`EditorDisplay`]).
     display: Option<EditorDisplay>,
+    /// The blinking of the cursor, when [`EditorDisplay::cursor_blink`] is on.
+    blink: Blink,
     /// The app's part of the right-click menu ([`Self::set_context_menu`]).
     menu: Option<EditorMenu>,
     /// The buffer version of the last [`EditorEvent::Changed`], or of the last
@@ -649,6 +688,13 @@ impl EditorView {
             history_pos: None,
             replace_input: None,
             display: None,
+            blink: Blink {
+                visible: true,
+                key: (0, 0, 0),
+                since: std::time::Instant::now(),
+                running: false,
+                task: None,
+            },
             menu: None,
             vim: None,
             _vim_keys: Self::intercept_vim_keys(cx),
@@ -1109,6 +1155,60 @@ impl EditorView {
 impl Focusable for EditorView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+impl EditorView {
+    /// Whether the cursor shows in this frame. With `blinking` (on in the settings, and the
+    /// editor focused), a change of the text or of the cursor shows it and starts the timer, which
+    /// hides and shows it every [`BLINK_INTERVAL`] while the window is active, and stops, visible,
+    /// [`BLINK_STOP_AFTER`] after the last change. Without, no timer runs.
+    fn blink_tick(&mut self, blinking: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !blinking {
+            self.blink.task = None;
+            self.blink.running = false;
+            self.blink.visible = true;
+            return true;
+        }
+        let state = &self.state;
+        let key = (
+            state.buffer.position_to_offset(state.cursor),
+            state.others.len(),
+            state.buffer.version(),
+        );
+        if key != self.blink.key {
+            self.blink.key = key;
+            self.blink.since = std::time::Instant::now();
+            self.blink.visible = true;
+        }
+        if !self.blink.running && self.blink.since.elapsed() < BLINK_STOP_AFTER {
+            self.blink.running = true;
+            self.blink.task = Some(cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(BLINK_INTERVAL).await;
+                    let go_on = this.update_in(cx, |editor, window, cx| {
+                        let blink = &mut editor.blink;
+                        let idle = blink.since.elapsed();
+                        let stop = idle >= BLINK_STOP_AFTER
+                            || !window.is_window_active()
+                            || !editor.focus_handle.is_focused(window);
+                        if stop {
+                            blink.running = false;
+                            blink.visible = true;
+                        } else if idle >= BLINK_INTERVAL {
+                            // Typing keeps it on: it blinks again only once the keys stop.
+                            blink.visible = !blink.visible;
+                        }
+                        cx.notify();
+                        !stop
+                    });
+                    if !go_on.unwrap_or(false) {
+                        break;
+                    }
+                }
+            }));
+        }
+        self.blink.visible
     }
 }
 
@@ -1624,6 +1724,8 @@ pub struct EditorLayout {
     cursors: Vec<Bounds<Pixels>>,
     /// Vim's block cursor: drawn translucent over the character.
     block_cursor: bool,
+    /// The characters under a solid block cursor, shaped in the background color.
+    cursor_glyphs: Vec<(Point<Pixels>, ShapedLine)>,
     /// The app's line backgrounds on the visible lines.
     line_backgrounds: Vec<(Bounds<Pixels>, Hsla)>,
     current_lines: Vec<Bounds<Pixels>>,
@@ -1801,6 +1903,10 @@ impl Element for EditorElement {
                 .as_ref()
                 .map(|vim| (vim.block_cursor(), vim.visual_cursor(&editor.state)));
             let block_cursor = vim_cursor.is_some_and(|(block, _)| block);
+            // Only in the active window: an inactive one stops the timer, and starting it again here
+            // would repaint it forever.
+            let blinking = display.cursor_blink && focused && window.is_window_active();
+            let blink_visible = editor.blink_tick(blinking, window, cx);
             let state = &mut editor.state;
             if let Some(request) = state.syntax.sync(&mut state.buffer) {
                 editor.parse(request, cx);
@@ -2044,9 +2150,15 @@ impl Element for EditorElement {
                     Bounds::from_corners(point(bounds.left(), top), point(bounds.right(), bottom))
                 })
                 .collect();
+            // Vim's normal mode keeps its translucent block; elsewhere, the shape of the settings.
+            let shape = match block_cursor {
+                true => CursorShape::Block,
+                false => display.cursor_shape,
+            };
+            let mut cursor_glyphs = Vec::new();
             let cursors: Vec<Bounds<Pixels>> = visible_cursors
                 .iter()
-                .filter(|_| focused)
+                .filter(|_| focused && blink_visible)
                 .filter_map(|cursor| {
                     let painted = painted
                         .iter()
@@ -2055,21 +2167,42 @@ impl Element for EditorElement {
                     let column = column.min(painted.text.len());
                     let index = expanded_index(&painted.text, column);
                     let x = painted.shaped.x_for_index(index);
-                    let width = if block_cursor {
+                    let under = painted.text[column..].chars().next();
+                    let width = if shape == CursorShape::Bar {
+                        px(CURSOR_WIDTH)
+                    } else {
                         // The width of the character under it, or of one column at the end.
-                        let next = painted.text[column..]
-                            .chars()
-                            .next()
-                            .map(|ch| expanded_index(&painted.text, column + ch.len_utf8()));
+                        let next =
+                            under.map(|ch| expanded_index(&painted.text, column + ch.len_utf8()));
                         next.map_or(char_width, |next| painted.shaped.x_for_index(next) - x)
                             .max(px(CURSOR_WIDTH))
-                    } else {
-                        px(CURSOR_WIDTH)
                     };
-                    Some(Bounds::new(
-                        point(text_left + painted.x + x, bounds.top() + painted.y),
-                        size(width, line_height),
-                    ))
+                    let origin = point(text_left + painted.x + x, bounds.top() + painted.y);
+                    // A solid block shows its character in the background color (not Vim's,
+                    // which is translucent, nor a tab, which is blank).
+                    if shape == CursorShape::Block
+                        && !block_cursor
+                        && let Some(ch) = under.filter(|ch| !ch.is_whitespace())
+                    {
+                        let run = TextRun {
+                            len: ch.len_utf8(),
+                            font: font.clone(),
+                            color: palette.bg,
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        };
+                        let glyph =
+                            text_system.shape_line(ch.to_string().into(), font_size, &[run], None);
+                        cursor_glyphs.push((origin, glyph));
+                    }
+                    Some(match shape {
+                        CursorShape::Underline => Bounds::new(
+                            origin + point(px(0.0), line_height - px(UNDERLINE_CURSOR_HEIGHT)),
+                            size(width, px(UNDERLINE_CURSOR_HEIGHT)),
+                        ),
+                        _ => Bounds::new(origin, size(width, line_height)),
+                    })
                 })
                 .collect();
             // Where the autocompletion menu opens; it follows the cursor while it is open.
@@ -2629,6 +2762,7 @@ impl Element for EditorElement {
                 painted,
                 cursors,
                 block_cursor,
+                cursor_glyphs,
                 line_backgrounds,
                 current_lines,
                 selection: selection_rects,
@@ -2792,6 +2926,9 @@ impl Element for EditorElement {
                 };
                 for cursor in &layout.cursors {
                     window.paint_quad(fill(*cursor, cursor_color));
+                }
+                for (origin, glyph) in &layout.cursor_glyphs {
+                    let _ = glyph.paint(*origin, line_height, TextAlign::Left, None, window, cx);
                 }
             },
         );
