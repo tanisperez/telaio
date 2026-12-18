@@ -26,8 +26,9 @@ pub use views::completion::{
     CompletionItem, CompletionProvider, CompletionTrigger, ShowCompletion,
 };
 pub use views::editor::{
-    CursorShape, Decoration, EditorDisplay, EditorEvent, EditorMenu, EditorView, HoverProvider,
-    KEY_CONTEXT, LinkProvider, bind_keys, editor_actions, fold_entries, line_entries, wrap_entries,
+    CursorShape, Decoration, EditorDisplay, EditorEvent, EditorMenu, EditorView, Highlight,
+    HoverProvider, KEY_CONTEXT, LinkProvider, bind_keys, editor_actions, fold_entries,
+    line_entries, wrap_entries,
 };
 
 /// Registers the key bindings of the editor, its find bar and its Go to line dialog. Call once at

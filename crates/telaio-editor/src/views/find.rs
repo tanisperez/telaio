@@ -579,6 +579,10 @@ impl EditorView {
         if self.find_open {
             return self.find_step(forward, cx);
         }
+        // The app's highlights (the uses of a name, ted #184) win over the last search.
+        if self.step_highlight(forward, cx) {
+            return;
+        }
         if self.find.text.is_empty() {
             return cx.propagate();
         }

@@ -402,6 +402,26 @@ pub enum CursorShape {
     Underline,
 }
 
+/// Ranges the app marks in the text, as the uses of a name (ted #184): each with whether it is
+/// a write (a declaration or an assignment) or a read, drawn in two colors, with marks on the
+/// scrollbar. They go when the text changes or with Escape; F3 and Shift+F3 step through them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Highlight {
+    /// Byte offsets in the document.
+    pub range: Range<usize>,
+    pub write: bool,
+}
+
+/// The highlights set, sorted, and the text version they were set for.
+struct Highlights {
+    ranges: Vec<Highlight>,
+    version: u64,
+}
+
+/// Of the fill of a read highlight, and of a write one.
+const HIGHLIGHT_READ_ALPHA: f32 = 0.22;
+const HIGHLIGHT_WRITE_ALPHA: f32 = 0.26;
+
 /// The blinking of the cursor: on or off now, and since when nothing changed.
 struct Blink {
     visible: bool,
@@ -500,6 +520,8 @@ pub struct EditorView {
     display: Option<EditorDisplay>,
     /// The blinking of the cursor, when [`EditorDisplay::cursor_blink`] is on.
     blink: Blink,
+    /// The app's highlights ([`Self::set_highlights`]).
+    highlights: Option<Highlights>,
     /// The app's part of the right-click menu ([`Self::set_context_menu`]).
     menu: Option<EditorMenu>,
     /// The buffer version of the last [`EditorEvent::Changed`], or of the last
@@ -688,6 +710,7 @@ impl EditorView {
             history_pos: None,
             replace_input: None,
             display: None,
+            highlights: None,
             blink: Blink {
                 visible: true,
                 key: (0, 0, 0),
@@ -799,6 +822,54 @@ impl EditorView {
             self.decorations = decorations;
             cx.notify();
         }
+    }
+
+    /// Highlights `ranges` of the current text in place of those set before (ted #184), until the
+    /// text changes or Escape. Empty clears them.
+    pub fn set_highlights(&mut self, mut ranges: Vec<Highlight>, cx: &mut Context<Self>) {
+        ranges.sort_by_key(|highlight| highlight.range.start);
+        self.highlights = (!ranges.is_empty()).then(|| Highlights {
+            ranges,
+            version: self.state.buffer.version(),
+        });
+        cx.notify();
+    }
+
+    /// Whether highlights are shown.
+    pub fn has_highlights(&self) -> bool {
+        self.highlights.is_some()
+    }
+
+    /// F3 and Shift+F3 with highlights and no find bar: the cursor on the next or previous one,
+    /// around the ends.
+    pub(crate) fn step_highlight(&mut self, forward: bool, cx: &mut Context<Self>) -> bool {
+        let Some(highlights) = &self.highlights else {
+            return false;
+        };
+        let at = self.state.buffer.position_to_offset(self.state.cursor);
+        let ranges = &highlights.ranges;
+        let next = if forward {
+            ranges
+                .iter()
+                .find(|highlight| highlight.range.start > at)
+                .or(ranges.first())
+        } else {
+            ranges
+                .iter()
+                .rev()
+                .find(|highlight| highlight.range.start < at)
+                .or(ranges.last())
+        };
+        let Some(start) = next.map(|highlight| highlight.range.start) else {
+            return false;
+        };
+        self.state.set_selection(Selection {
+            anchor: start,
+            head: start,
+        });
+        self.state.scroll_to_cursor();
+        cx.notify();
+        true
     }
 
     /// Paints the lines of each range (0 based, end excluded) with its color, across the whole
@@ -1423,6 +1494,8 @@ impl Render for EditorView {
                         cx.notify();
                     } else if this.find_open {
                         this.close_find(window, cx);
+                    } else if this.highlights.take().is_some() {
+                        cx.notify();
                     } else {
                         cx.propagate();
                     }
@@ -1724,6 +1797,10 @@ pub struct EditorLayout {
     cursors: Vec<Bounds<Pixels>>,
     /// Vim's block cursor: drawn translucent over the character.
     block_cursor: bool,
+    /// The app's highlights on the visible lines, and on the scrollbar track, with whether each
+    /// is a write.
+    highlights: Vec<(Bounds<Pixels>, bool)>,
+    highlight_marks: Vec<(Bounds<Pixels>, bool)>,
     /// The characters under a solid block cursor, shaped in the background color.
     cursor_glyphs: Vec<(Point<Pixels>, ShapedLine)>,
     /// The app's line backgrounds on the visible lines.
@@ -2158,7 +2235,7 @@ impl Element for EditorElement {
             let mut cursor_glyphs = Vec::new();
             let cursors: Vec<Bounds<Pixels>> = visible_cursors
                 .iter()
-                .filter(|_| focused && blink_visible)
+                .filter(|_| focused)
                 .filter_map(|cursor| {
                     let painted = painted
                         .iter()
@@ -2215,6 +2292,11 @@ impl Element for EditorElement {
                     cx.notify();
                 }
             }
+            // A blink hides the cursor, not where it is.
+            let (cursors, cursor_glyphs) = match blink_visible {
+                true => (cursors, cursor_glyphs),
+                false => (Vec::new(), Vec::new()),
+            };
 
             // The selection, one rectangle per visible line it covers. A line whose break is
             // selected shows one more character's width.
@@ -2326,6 +2408,35 @@ impl Element for EditorElement {
                             }
                             true
                         },
+                    );
+                }
+            }
+
+            // The app's highlights on the painted lines; they go when the text changes.
+            if editor
+                .highlights
+                .as_ref()
+                .is_some_and(|highlights| highlights.version != state.buffer.version())
+            {
+                editor.highlights = None;
+            }
+            let mut highlight_rects = Vec::new();
+            if let (Some(highlights), Some(first), Some(last)) =
+                (&editor.highlights, painted.first(), painted.last())
+            {
+                let start = state.buffer.line_to_byte(first.line);
+                let end = state.buffer.line_to_byte(last.line + 1);
+                let from = highlights
+                    .ranges
+                    .partition_point(|highlight| highlight.range.end <= start);
+                for highlight in highlights.ranges[from..]
+                    .iter()
+                    .take_while(|highlight| highlight.range.start < end)
+                {
+                    highlight_rects.extend(
+                        rects(highlight.range.clone())
+                            .into_iter()
+                            .map(|rect| (rect, highlight.write)),
                     );
                 }
             }
@@ -2629,6 +2740,35 @@ impl Element for EditorElement {
                     })
                     .collect();
             }
+            // The highlights on the scrollbar track, one mark per row that holds one.
+            let mut highlight_marks: Vec<(Bounds<Pixels>, bool)> = Vec::new();
+            if let Some(highlights) = &editor.highlights {
+                let track = Bounds::from_corners(
+                    point(bounds.right() - px(EDITOR_SCROLLBAR_WIDTH), bounds.top()),
+                    bounds.bottom_right(),
+                );
+                let rows = (f32::from(track.size.height) / MATCH_MARK_HEIGHT).max(1.0) as usize;
+                let buffer = &editor.state.buffer;
+                let lines = buffer.line_count().max(1);
+                let mut last: Option<(usize, bool)> = None;
+                for highlight in &highlights.ranges {
+                    let row = buffer.byte_to_line(highlight.range.start) * rows / lines;
+                    if last == Some((row, highlight.write)) {
+                        continue;
+                    }
+                    last = Some((row, highlight.write));
+                    highlight_marks.push((
+                        Bounds::new(
+                            point(
+                                track.left() + px(2.0),
+                                track.top() + px(row as f32 * MATCH_MARK_HEIGHT),
+                            ),
+                            size(track.size.width - px(4.0), px(MATCH_MARK_HEIGHT)),
+                        ),
+                        highlight.write,
+                    ));
+                }
+            }
             let state = &mut editor.state;
 
             let content_height = state.content_height();
@@ -2762,6 +2902,8 @@ impl Element for EditorElement {
                 painted,
                 cursors,
                 block_cursor,
+                highlights: highlight_rects,
+                highlight_marks,
                 cursor_glyphs,
                 line_backgrounds,
                 current_lines,
@@ -2872,6 +3014,13 @@ impl Element for EditorElement {
                                 .border_color(occurrence.color),
                         );
                     }
+                }
+                for (rect, write) in &layout.highlights {
+                    let color = match write {
+                        true => palette.warning.opacity(HIGHLIGHT_WRITE_ALPHA),
+                        false => palette.info.opacity(HIGHLIGHT_READ_ALPHA),
+                    };
+                    window.paint_quad(fill(*rect, color).corner_radii(px(2.0)));
                 }
                 for rect in &layout.selection {
                     window.paint_quad(fill(*rect, palette.accent_subtle));
@@ -3014,6 +3163,14 @@ impl Element for EditorElement {
             for mark in &occurrence.marks {
                 window.paint_quad(fill(*mark, occurrence.color).corner_radii(px(1.0)));
             }
+        }
+        for (mark, write) in &layout.highlight_marks {
+            let color = if *write {
+                palette.warning
+            } else {
+                palette.info
+            };
+            window.paint_quad(fill(*mark, color).corner_radii(px(1.0)));
         }
         for mark in &layout.match_marks {
             window.paint_quad(fill(*mark, palette.warning).corner_radii(px(1.0)));
