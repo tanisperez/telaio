@@ -53,6 +53,11 @@ const ROW_GAP: f32 = 16.0;
 /// Frames `build`'s content as the Settings modal: [`SETTINGS_WIDTH`] by [`SETTINGS_HEIGHT`],
 /// centered, shrinking only on a window too small for it (its body then scrolls). Call it inside
 /// `open_dialog`'s builder, like [`framed_dialog`].
+///
+/// The dialog gives the focus to its first control when it opens, which here is the header's
+/// close button, so the X showed its focus ring before any key was pressed (ted #196). An
+/// invisible focus stop comes first instead: the modal opens with nothing ringed, Escape still
+/// closes it and Tab goes on to the X.
 pub fn settings_dialog<F>(dialog: Dialog, window: &Window, build: F) -> Dialog
 where
     F: Fn(&mut Window, &mut App) -> AnyElement + 'static,
@@ -63,7 +68,22 @@ where
         Some(SETTINGS_HEIGHT),
         ModalPlacement::Centered,
         window,
-        build,
+        move |window, cx| {
+            let anchor = window
+                .use_keyed_state("telaio-settings-focus-anchor", cx, |_, cx| {
+                    cx.focus_handle().tab_stop(true)
+                })
+                .read(cx)
+                .clone();
+            div()
+                .flex_1()
+                .min_h_0()
+                .size_full()
+                .relative()
+                .child(div().absolute().size_0().track_focus(&anchor))
+                .child(build(window, cx))
+                .into_any_element()
+        },
     )
 }
 
