@@ -9,8 +9,8 @@ use telaio_ui::components::modal::ConfirmDialog;
 use telaio_ui::components::{
     Card, DangerButton, GhostButton, IconButton, MODIFIER_KEY, ModalPlacement, PrimaryButton,
     SecondaryButton, SectionLabel, Shortcut, ShortcutGroup, Splitter, SplitterDrag, ThemeCard,
-    framed_dialog, modal_body, modal_footer, modal_header_with_icon, modal_header_without_close,
-    open_confirm_dialog, open_shortcuts_dialog, open_tooltip,
+    ThemePicker, framed_dialog, modal_body, modal_footer, modal_header_with_icon,
+    modal_header_without_close, open_confirm_dialog, open_shortcuts_dialog, open_tooltip,
 };
 use telaio_ui::metrics::MODAL_WIDTH_DEFAULT;
 use telaio_ui::{PaletteExt, ThemeChoice};
@@ -113,11 +113,24 @@ impl Gallery {
         v_flex()
             .w_full()
             .gap_6()
+            .child(section("Theme picker", self.render_theme_picker(cx)))
             .child(section("Theme cards", self.render_theme_cards(cx)))
             .child(section("Card", self.render_card()))
             .child(section("Splitter", self.render_splitter(cx)))
             .child(section("Modals", self.render_modals(cx)))
             .child(section("Settings", self.render_settings_demo(cx)))
+    }
+
+    /// Theme picker: a click changes the gallery's color theme, as the toolbar's menu.
+    pub(crate) fn render_theme_picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let weak = cx.weak_entity();
+        div().max_w(px(640.0)).child(
+            ThemePicker::new("gallery-color-theme", self.sample).on_select(
+                move |theme, window, cx| {
+                    let _ = weak.update(cx, |this, cx| this.set_sample(theme, window, cx));
+                },
+            ),
+        )
     }
 
     /// Theme cards: a click changes the theme mode.

@@ -35,7 +35,10 @@ building an app with telaio are in `~/.claude/rust/RULES.md` (the author's dotfi
 - Colors only from `cx.palette()` (`Palette`), sizes only from `metrics`. No color literals in
   components.
 - Palettes are data: a new token goes into `Tokens`, both defaults, the theme JSON when gpui-kit
-  reads it, and the gallery's sample palettes.
+  reads it, and the color themes of `telaio-ui/src/themes.rs` that do not spread the defaults.
+- Color themes (ted #200): Blue Moon, Indigo and Graphite, each with the tokens and the syntax
+  colors of both modes (`ColorTheme`, `ThemeFamily::color_theme`). Each app picks one in its own
+  settings with `ThemePicker` and chooses its own default.
 - Strings: never read an app's locale. Labels are passed in, or come from
   `crates/telaio-ui/locales/telaio.yml` (keys `telaio.*`, with `en`, `es`, `gl` and `it` together).
   Tests never call `rust_i18n::set_locale`; use `t!("key", locale = "es")`.

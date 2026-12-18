@@ -42,6 +42,7 @@ pub mod tab_menu;
 pub mod text_area;
 pub mod text_field;
 pub mod theme_card;
+pub mod theme_picker;
 pub mod time_series_chart;
 pub mod tree_row;
 pub mod tri_checkbox;
@@ -111,6 +112,7 @@ pub use tab_menu::{
 pub use text_area::TextArea;
 pub use text_field::{input_line_height, text_field, text_field_with_error};
 pub use theme_card::ThemeCard;
+pub use theme_picker::ThemePicker;
 pub use time_series_chart::{
     AxisSide, ChartAxis, ChartLabel, ChartSelection, ChartSeries, LabelPlacement, ReferenceLine,
     SeriesStyle, TimeSeriesChart,

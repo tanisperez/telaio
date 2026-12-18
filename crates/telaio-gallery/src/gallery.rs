@@ -17,9 +17,8 @@ use telaio_ui::components::{
     UnderlineTabs, select_label_row, select_trigger,
 };
 use telaio_ui::components::{SortColumn, SortOrder};
-use telaio_ui::{Fonts, PaletteExt, ThemeChoice, ThemeFamily};
+use telaio_ui::{ColorTheme, Fonts, PaletteExt, ThemeChoice, ThemeFamily};
 
-use crate::samples::{self, SamplePalette};
 use crate::settings_demo::SettingsDemo;
 use crate::tabs::{
     ChartsDemo, EditorsDemo, SearchableMenuDemo, SwitcherDemo, Tab, VirtualTableDemo,
@@ -66,12 +65,10 @@ impl Language {
     }
 }
 
-/// The theme family of `sample` with the UI font at `font_size`.
-pub fn family(sample: SamplePalette, font_size: f32) -> ThemeFamily {
-    let (light, dark) = sample.tokens();
+/// The theme family of the color theme `sample` with the UI font at `font_size`.
+pub fn family(sample: ColorTheme, font_size: f32) -> ThemeFamily {
     ThemeFamily::new("telaio gallery")
-        .tokens(light, dark)
-        .syntax(samples::SYNTAX_LIGHT, samples::SYNTAX_DARK)
+        .color_theme(sample)
         .fonts(Fonts {
             ui_size: font_size,
             ..Fonts::default()
@@ -243,7 +240,7 @@ impl DemoTabs {
 pub struct Gallery {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) choice: ThemeChoice,
-    pub(crate) sample: SamplePalette,
+    pub(crate) sample: ColorTheme,
     pub(crate) language: Language,
     pub(crate) font_size: f32,
     pub(crate) last_action: SharedString,
@@ -332,7 +329,7 @@ impl Gallery {
     /// by the caller.
     pub fn new(
         choice: ThemeChoice,
-        sample: SamplePalette,
+        sample: ColorTheme,
         language: Language,
         tab: Tab,
         window: &mut Window,
@@ -543,7 +540,7 @@ impl Gallery {
         Self::click(cx, move |this, _, cx| this.record(text, cx))
     }
 
-    /// Rebuilds the theme family from the current sample palette and font size, installs it and
+    /// Rebuilds the theme family from the current color theme and font size, installs it and
     /// applies the current mode again so the window repaints.
     fn rebuild_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         telaio_ui::apply(cx, &family(self.sample, self.font_size));
@@ -563,7 +560,12 @@ impl Gallery {
         cx.notify();
     }
 
-    fn set_sample(&mut self, sample: SamplePalette, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_sample(
+        &mut self,
+        sample: ColorTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.sample = sample;
         self.rebuild_theme(window, cx);
     }
@@ -579,7 +581,7 @@ impl Gallery {
         cx.notify();
     }
 
-    /// The toolbar: theme mode, sample palette, language and UI font size.
+    /// The toolbar: theme mode, color theme, language and UI font size.
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = cx.palette();
 
@@ -603,15 +605,15 @@ impl Gallery {
         let palette_menu = select_trigger("toolbar-palette", &palette, cx)
             .w(px(170.0))
             .text_color(palette.fg)
-            .child(select_label_row(div().child(self.sample.label()), &palette))
+            .child(select_label_row(div().child(self.sample.name()), &palette))
             .open_on_click()
             .dropdown_menu({
                 let weak = cx.weak_entity();
                 move |mut menu, _, _| {
-                    for sample in SamplePalette::ALL {
+                    for sample in ColorTheme::ALL {
                         let weak = weak.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(sample.label())
+                            PopupMenuItem::new(sample.name())
                                 .checked(sample == current_sample)
                                 .on_click(move |_, window, cx| {
                                     let _ = weak

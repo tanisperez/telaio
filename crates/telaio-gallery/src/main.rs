@@ -1,18 +1,17 @@
 //! telaio gallery: every telaio component in every state, interactive, under switchable themes.
 //!
-//! The toolbar switches the theme mode (System, Light, Dark), the sample palette (Postino and
-//! Vano's three accents), the language of telaio's own strings and the UI font size.
+//! The toolbar switches the theme mode (System, Light, Dark), the color theme (Blue Moon, Indigo,
+//! Graphite), the language of telaio's own strings and the UI font size.
 //!
 //! Optional environment variables set the startup state, for scripted screenshots. Each is
 //! ignored when unset or invalid:
 //!
 //! - `TELAIO_THEME=system|light|dark`
-//! - `TELAIO_PALETTE=postino|indigo|graphite|electric`
+//! - `TELAIO_PALETTE=blue_moon|indigo|graphite`
 //! - `TELAIO_LANG=en|es|gl|it`
 //! - `TELAIO_TAB=actions|inputs|navigation|data|editors|feedback|surfaces`
 
 mod gallery;
-mod samples;
 mod settings_demo;
 mod tabs;
 
@@ -22,8 +21,8 @@ use gpui_kit::*;
 use telaio_ui::ThemeChoice;
 
 use gallery::{Gallery, Language};
-use samples::SamplePalette;
 use tabs::Tab;
+use telaio_ui::ColorTheme;
 
 /// The application id: Wayland `app_id` and X11 `WM_CLASS`.
 const APP_ID: &str = "codes.tanis.telaio-gallery";
@@ -51,8 +50,7 @@ fn env_choice<T>(name: &str, parse: fn(&str) -> Option<T>) -> Option<T> {
 
 fn main() {
     let choice = env_choice("TELAIO_THEME", parse_choice).unwrap_or_default();
-    let sample =
-        env_choice("TELAIO_PALETTE", SamplePalette::parse).unwrap_or(SamplePalette::Postino);
+    let sample = env_choice("TELAIO_PALETTE", ColorTheme::parse).unwrap_or(ColorTheme::Indigo);
     let language = env_choice("TELAIO_LANG", Language::parse).unwrap_or(Language::En);
     let tab = env_choice("TELAIO_TAB", Tab::parse).unwrap_or(Tab::Actions);
     rust_i18n::set_locale(language.code());

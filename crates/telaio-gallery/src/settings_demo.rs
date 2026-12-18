@@ -11,9 +11,10 @@ use gpui_kit::*;
 use telaio_ui::components::{
     ColorPreview, GhostButton, LabeledRow, NumberStepper, SearchableSelect, SecondaryButton,
     SectionHeading, SelectHandle, SelectOption, SettingsCategory, SettingsLayout, Slider,
-    SliderEvent, SliderState, ThemeCard, on_pick, select_state, settings_dialog, switch_halo,
+    SliderEvent, SliderState, ThemeCard, ThemePicker, on_pick, select_state, settings_dialog,
+    switch_halo,
 };
-use telaio_ui::{Palette, PaletteExt, ThemeChoice};
+use telaio_ui::{ColorTheme, Palette, PaletteExt, ThemeChoice};
 
 use crate::gallery::Gallery;
 
@@ -348,7 +349,10 @@ impl Gallery {
         window.open_dialog(cx, move |dialog, window, _| {
             let weak = weak.clone();
             settings_dialog(dialog, window, move |_, cx| match weak.upgrade() {
-                Some(gallery) => render_sample_settings(&weak, &gallery.read(cx).settings, cx),
+                Some(gallery) => {
+                    let gallery = gallery.read(cx);
+                    render_sample_settings(&weak, &gallery.settings, gallery.sample, cx)
+                }
                 None => div().into_any_element(),
             })
         });
@@ -356,11 +360,17 @@ impl Gallery {
 }
 
 /// The sample dialog's content for the current state of `demo`.
-fn render_sample_settings(weak: &WeakEntity<Gallery>, demo: &SettingsDemo, cx: &App) -> AnyElement {
+fn render_sample_settings(
+    weak: &WeakEntity<Gallery>,
+    demo: &SettingsDemo,
+    sample: ColorTheme,
+    cx: &App,
+) -> AnyElement {
     let palette = cx.palette();
     let category = demo.category;
     let sections = match category {
         0 => vec![
+            color_theme_section(weak, sample),
             theme_section(weak, &palette, demo.theme),
             font_section(weak, demo),
         ],
@@ -446,6 +456,23 @@ fn render_sample_settings(weak: &WeakEntity<Gallery>, demo: &SettingsDemo, cx: &
                 });
             }),
         )
+        .into_any_element()
+}
+
+/// The "Color theme" section: the theme picker, which switches the whole gallery's theme.
+fn color_theme_section(weak: &WeakEntity<Gallery>, current: ColorTheme) -> AnyElement {
+    let weak = weak.clone();
+    v_flex()
+        .gap(px(10.0))
+        .child(
+            SectionHeading::new("Color theme")
+                .description("The colors of the window and of the code, light and dark."),
+        )
+        .child(ThemePicker::new("settings-color-theme", current).on_select(
+            move |theme, window, cx| {
+                let _ = weak.update(cx, |gallery, cx| gallery.set_sample(theme, window, cx));
+            },
+        ))
         .into_any_element()
 }
 

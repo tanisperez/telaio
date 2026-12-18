@@ -62,7 +62,7 @@ Postino as the reference implementation.
   `modal_hints`, `open_confirm_dialog`),
   `KeyCap`, `SegmentedControl`, `select_trigger`, `MenuTrigger` (`open_on_click()` on a
   `Button`, so its `dropdown_menu` or popover opens on release, not on press), `StatusBadge`,
-  `ThemeCard`, `HoverInput` (the "Contrast" inputs: hover, focus halo, error and disabled
+  `ThemeCard`, `ThemePicker` (a card per color theme, `ColorTheme`), `HoverInput` (the "Contrast" inputs: hover, focus halo, error and disabled
   states, `input_halo` for a container that draws an input's border), `text_field`,
   `text_field_with_error`, `TextArea` (multi line plain text),
   `CodeEditor` (gpui-component's `Editor` in the app's box), `InlineMessage`, `Card`,
@@ -349,7 +349,7 @@ Optional environment variables set the startup state, for scripted screenshots (
 when unset or invalid):
 
 - `TELAIO_THEME=system|light|dark`
-- `TELAIO_PALETTE=postino|indigo|graphite|electric`
+- `TELAIO_PALETTE=blue_moon|indigo|graphite`
 - `TELAIO_LANG=en|es|gl|it`
 - `TELAIO_TAB=actions|inputs|navigation|data|editors|charts|feedback|surfaces`
 
