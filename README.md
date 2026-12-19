@@ -17,7 +17,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | Crate | What it gives an app |
 | --- | --- |
 | [`telaio-ui`](#telaio-ui) | The design system (palette tokens, theme, metrics, Geist fonts) and the standard components |
-| [`telaio-app`](#telaio-app) | The application shell: logging, command line pieces, languages, numbers, paths, window bootstrap, About header, What's new |
+| [`telaio-app`](#telaio-app) | The application shell: logging, command line pieces, languages, numbers, paths, window bootstrap, About header, What's new, features that can be turned off, the in-app updater |
 | [`telaio-update`](#telaio-update) | The in-app updater for macOS, Windows and Linux script installs, and new version notices for other Linux copies, from GitHub releases |
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
@@ -179,6 +179,12 @@ repository URL.
   `release-notes/X.Y.Z.md` with its `build.rs`, emitting `WhatsNewEvent::ShowAfterUpdate`.
 - `plural!`: the text of a `<key>.one` / `<key>.other` pair for a count, read from the calling
   crate's own translations, with the count written as the language writes numbers.
+- `features`: built-in features that can be turned off. The app's enum implements `Feature` (key,
+  default, name, description, cost, icon) and `FeatureRegistry` (its `FeatureHooks`: enable,
+  disable, reconfigure, folder opened, file saved); `Features` holds the switches of the
+  `[features.<key>]` tables the app reads and writes; `toggle`, `apply_changes`, `folder_opened`
+  and `file_saved` run the hooks; `features_page` and `feature_card` draw the Features page of
+  Settings.
 
 ```rust
 const IDENTITY: telaio_app::AppIdentity = telaio_app::AppIdentity {

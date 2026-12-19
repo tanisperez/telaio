@@ -322,6 +322,8 @@ pub struct Gallery {
     pub(crate) charts: ChartsDemo,
     /// The virtualized data table of the Data tab.
     pub(crate) virtual_table: VirtualTableDemo,
+    /// The switches of the feature cards of the Surfaces tab.
+    pub(crate) features: telaio_app::features::Features<crate::tabs::DemoFeature>,
 }
 
 impl Gallery {
@@ -372,6 +374,7 @@ impl Gallery {
             enabled,
         });
         let mut gallery = Self {
+            features: Default::default(),
             focus_handle,
             choice,
             sample,

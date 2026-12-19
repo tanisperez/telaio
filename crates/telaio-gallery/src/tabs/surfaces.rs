@@ -119,6 +119,36 @@ impl Gallery {
             .child(section("Splitter", self.render_splitter(cx)))
             .child(section("Modals", self.render_modals(cx)))
             .child(section("Settings", self.render_settings_demo(cx)))
+            .child(section("Feature cards", self.render_feature_cards(cx)))
+    }
+
+    /// The Features page of Settings, with two sample features; the second one has a row of its
+    /// own while it is on.
+    pub(crate) fn render_feature_cards(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let weak = cx.weak_entity();
+        let palette = cx.palette();
+        div()
+            .max_w(px(560.0))
+            .children(telaio_app::features::features_page(
+                &self.features,
+                "Parts of the app that can be turned off. Off, a feature loads nothing.",
+                |feature| match feature {
+                    DemoFeature::Index => vec![
+                        div()
+                            .text_size(px(12.0))
+                            .child("Its own settings go here.")
+                            .into_any_element(),
+                    ],
+                    DemoFeature::Minimap => Vec::new(),
+                },
+                move |feature, on, _, cx| {
+                    let _ = weak.update(cx, |gallery, cx| {
+                        gallery.features.set(feature, on);
+                        cx.notify();
+                    });
+                },
+                &palette,
+            ))
     }
 
     /// Theme picker: a click changes the gallery's color theme, as the toolbar's menu.
@@ -495,4 +525,47 @@ fn open_palette_demo(window: &mut Window, cx: &mut App) {
             .on_confirm(|_, window, cx| window.close_dialog(cx))
             .into_any_element()
     });
+}
+
+/// The sample features of the "Feature cards" section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DemoFeature {
+    Minimap,
+    Index,
+}
+
+impl telaio_app::features::Feature for DemoFeature {
+    const ALL: &'static [DemoFeature] = &[DemoFeature::Minimap, DemoFeature::Index];
+
+    fn key(self) -> &'static str {
+        match self {
+            DemoFeature::Minimap => "minimap",
+            DemoFeature::Index => "index",
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            DemoFeature::Minimap => "Minimap".into(),
+            DemoFeature::Index => "Symbol index".into(),
+        }
+    }
+
+    fn description(self) -> String {
+        match self {
+            DemoFeature::Minimap => "The whole file in a strip at the right of the editor.".into(),
+            DemoFeature::Index => "Indexes the open folder for go to definition.".into(),
+        }
+    }
+
+    fn cost(self) -> Option<String> {
+        (self == DemoFeature::Index).then(|| "Memory".into())
+    }
+
+    fn icon(self) -> gpui_kit::assets::IconName {
+        match self {
+            DemoFeature::Minimap => gpui_kit::assets::IconName::Map,
+            DemoFeature::Index => gpui_kit::assets::IconName::MousePointerClick,
+        }
+    }
 }

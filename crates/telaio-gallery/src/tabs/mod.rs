@@ -23,6 +23,8 @@ mod inputs;
 mod navigation;
 mod searchable_menu;
 mod surfaces;
+
+pub(crate) use surfaces::DemoFeature;
 mod switcher;
 mod virtual_table;
 
