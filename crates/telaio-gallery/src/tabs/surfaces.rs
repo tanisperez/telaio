@@ -289,6 +289,10 @@ impl Gallery {
                 GhostButton::new("open-alert", "Alert (no Cancel)").on_click(confirm(false, false)),
             )
             .child(
+                SecondaryButton::new("open-command-palette", "Command palette")
+                    .on_click(|_, window, cx| open_palette_demo(window, cx)),
+            )
+            .child(
                 IconButton::new("open-shortcuts", gpui_kit::assets::IconName::Keyboard)
                     .tooltip(open_tooltip())
                     .on_click(|_, window, cx| {
@@ -399,4 +403,96 @@ impl Gallery {
             },
         );
     }
+}
+
+/// The sample files of the command palette demo.
+const PALETTE_FILES: [&str; 6] = [
+    "src/main.rs",
+    "src/views/root.rs",
+    "src/views/status_bar.rs",
+    "src/state/settings.rs",
+    "docs/command-line.md",
+    "README.md",
+];
+
+/// The sample actions of the command palette demo: icon, label and shortcut.
+const PALETTE_ACTIONS: [(gpui_kit::assets::IconName, &str, Option<&str>); 4] = [
+    (
+        gpui_kit::assets::IconName::Settings,
+        "Open settings",
+        Some("Ctrl+,"),
+    ),
+    (
+        gpui_kit::assets::IconName::Keyboard,
+        "Keyboard shortcuts",
+        Some("F1"),
+    ),
+    (
+        gpui_kit::assets::IconName::ArrowDownToLine,
+        "Go to line",
+        Some("Ctrl+G"),
+    ),
+    (
+        gpui_kit::assets::IconName::Sparkles,
+        "Show what's new",
+        None,
+    ),
+];
+
+/// Opens a `CommandPalette` with a group of files and one of actions, ranked with `fuzzy`. A
+/// confirmed row only closes it.
+fn open_palette_demo(window: &mut Window, cx: &mut App) {
+    use gpui_kit::component::command::{CommandGroup, CommandItem};
+    use telaio_ui::components::command_palette::fuzzy;
+    use telaio_ui::components::{
+        CommandPalette, highlighted, icon_leading, palette_list, palette_row,
+    };
+
+    let labels: Vec<String> = PALETTE_ACTIONS
+        .iter()
+        .map(|(_, label, _)| label.to_string())
+        .collect();
+    CommandPalette::new("Search files and actions").open(window, cx, move |handles, _, cx| {
+        let query = handles.query(cx);
+        let files: Vec<fuzzy::Match> = if query.trim().is_empty() {
+            (0..PALETTE_FILES.len())
+                .map(|index| fuzzy::Match {
+                    index,
+                    score: 0,
+                    positions: Vec::new(),
+                })
+                .collect()
+        } else {
+            fuzzy::rank_paths(&query, PALETTE_FILES, 50)
+        };
+        let mut file_group = CommandGroup::new().label("Files");
+        for found in files {
+            let path = PALETTE_FILES[found.index];
+            file_group = file_group.item(CommandItem::new().child(move |_, cx| {
+                palette_row(
+                    icon_leading(gpui_kit::assets::IconName::File, cx),
+                    highlighted(path, &found.positions, cx),
+                    None,
+                    cx,
+                )
+            }));
+        }
+        let mut action_group = CommandGroup::new().label("Actions");
+        for found in fuzzy::rank_labels(&query, &labels) {
+            let (icon, label, shortcut) = PALETTE_ACTIONS[found.index];
+            action_group = action_group.item(CommandItem::new().child(move |_, cx| {
+                palette_row(
+                    icon_leading(icon, cx),
+                    highlighted(label, &found.positions, cx),
+                    shortcut.map(SharedString::from),
+                    cx,
+                )
+            }));
+        }
+        palette_list(handles, cx)
+            .group(file_group)
+            .group(action_group)
+            .on_confirm(|_, window, cx| window.close_dialog(cx))
+            .into_any_element()
+    });
 }

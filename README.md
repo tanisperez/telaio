@@ -91,6 +91,12 @@ Postino as the reference implementation.
   indent guides and a label color for a file tree), `switch_halo`, `checkbox_halo`,
   `radio_halo`, `labelled_checkbox`, `labelled_radio` and the keyboard shortcuts cheat sheet
   (`open_shortcuts_dialog`, with the app's own `ShortcutGroup` list).
+- **Command palette** (`components::command_palette`): `CommandPalette` opens the `Ctrl K`
+  palette at the top of the window, with its search field and the navigate, open and close hints,
+  and calls the app's render with its `PaletteHandles`; the app ranks its rows with
+  `command_palette::fuzzy` (`rank_paths` for thousands of files with no allocation per path,
+  `rank_labels` for the actions, on one scale) and builds its groups on `palette_list`, drawing
+  each row with `palette_row`, `icon_leading` and `highlighted`.
 - **Strings**: the components' own labels (Close, Cancel, Light, ...) are in
   `crates/telaio-ui/locales/telaio.yml`, in English, Spanish, Galician and Italian. They follow the
   locale the app sets with `rust_i18n::set_locale`.
