@@ -207,7 +207,16 @@ a script install under a prefix that needs root. A package managed copy shows no
 Snap sandbox, where the package manager owns updates). The manifest needs a `linux-x86_64` entry,
 the tarball, for either. Everything app
 specific is an `UpdaterConfig`, and the `flow` module has the decisions an app would otherwise copy (the build
-gate, `UpdateState`, `check_and_download`, `start_install`).
+gate, `UpdateState`, `check_and_download`, `start_install`, `keep_latest` and `latest_ready` for a
+copy left open across two releases, `UpdateEnv` and `ManualUpdate`).
+
+The window side is telaio-app's `update` module, behind its `update` feature so an app that does
+not update itself does not build an HTTP client: `Updater`, an entity built from an
+`UpdaterSetup` const (the config, the `<APP>_UPDATER` build flag and the install command) that
+runs the automatic checks (10 s after startup, then daily while nothing is found), the manual
+check with its notifications, the restart confirmation and the install; and `status_item`, the
+status bar's "ready, restart" or "available" item. The app keeps the setting and the Settings
+rows, and observes the entity to repaint.
 
 ```rust
 use telaio_update::{Platform, UpdaterConfig, flow};

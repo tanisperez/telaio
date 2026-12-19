@@ -19,6 +19,8 @@ dirs = { workspace = true }
 sys-locale = { workspace = true }
 icu_decimal = { workspace = true }
 icu_locale_core = { workspace = true }
+# The in-app updater's window side (`update`), only in the apps that update themselves.
+telaio-update = { path = "../telaio-update", optional = true }
 
 # `detach_from_console`: the console, the standard handles and the detached relaunch.
 # Already in the tree at this version (async-io, through gpui-base).
@@ -27,6 +29,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
 ] }
+
+[features]
+update = ["dep:telaio-update"]
 
 [dev-dependencies]
 tempfile = { workspace = true }

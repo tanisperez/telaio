@@ -11,6 +11,7 @@
 //! - [`window`]: small helpers to open the main window the same way in every app.
 //! - [`about`]: the header of the About pane.
 //! - [`whats_new`]: the What's new tab, from the release notes the app embeds.
+//! - `update` (feature `update`): the in-app updater's entity and status bar item.
 //! - [`plural!`]: the text of a plural key, from the calling crate's translations.
 //!
 //! The pieces are independent and composable: nothing here owns `main`.
@@ -29,6 +30,8 @@ pub mod logging;
 pub mod number;
 pub mod paths;
 mod plural;
+#[cfg(feature = "update")]
+pub mod update;
 pub mod whats_new;
 pub mod window;
 
