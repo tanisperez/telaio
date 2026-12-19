@@ -27,7 +27,7 @@ pub use views::completion::{
 };
 pub use views::editor::{
     CursorShape, Decoration, EditorDisplay, EditorEvent, EditorMenu, EditorView, Highlight,
-    HoverProvider, KEY_CONTEXT, LinkProvider, bind_keys, editor_actions, fold_entries,
+    HoverProvider, KEY_CONTEXT, LineHeight, LinkProvider, bind_keys, editor_actions, fold_entries,
     line_entries, wrap_entries,
 };
 

@@ -58,7 +58,8 @@ Postino as the reference implementation.
 - **Metrics**: control heights, the radius scale and component sizes (`telaio_ui::metrics`).
 - **Fonts**: Geist and Geist Mono, bundled (SIL Open Font License 1.1). The font files are public
   constants (`fonts::GEIST_REGULAR`, ..., and `fonts::ALL`), for an app that embeds them elsewhere
-  (a PDF export).
+  (a PDF export). `fonts::font_options` builds the list of a Settings font picker: the bundled
+  family first, the installed ones once, and the current one when it is no longer installed.
 - **Components**: `PrimaryButton`, `SecondaryButton`, `GhostButton`, `DangerButton`,
   `NeutralButtonExt`, `IconButton`, `CloseButton` (the ghost X), modals (`framed_dialog`, `modal_header`,
   `modal_header_with_icon`, `modal_header_without_close`, `modal_body`, `modal_footer`,
@@ -71,7 +72,8 @@ Postino as the reference implementation.
   `CodeEditor` (gpui-component's `Editor` in the app's box), `InlineMessage`, `Card`,
   `ScrollbarOverlay`, `ProgressBar`, `Slider` (one value on a track, from a `SliderState` the app
   keeps), `Splitter` (a standalone resize handle for an edge no `ResizablePanelGroup` owns: it
-  places the line and tracks the whole drag, the app keeps the size), `NumberStepper`, `SearchableSelect` (a select with an
+  places the line and tracks the whole drag, the app keeps the size), `NumberStepper` (minus, readout and plus in one bordered box, as tall as a
+  select), `SearchableSelect` (a select with an
   optional search box, from a `select_state` the app creates once; an option may carry a
   `ColorPreview` chip, as tterm's color themes), `SearchableMenu` (a popover with a
   search box, action buttons, grouped rows with a badge, a toggle and a submenu, and a create row,
@@ -92,8 +94,8 @@ Postino as the reference implementation.
   `radio_halo`, `labelled_checkbox`, `labelled_radio` and the keyboard shortcuts cheat sheet
   (`open_shortcuts_dialog`, with the app's own `ShortcutGroup` list).
 - **Command palette** (`components::command_palette`): `CommandPalette` opens the `Ctrl K`
-  palette at the top of the window, with its search field and the navigate, open and close hints,
-  and calls the app's render with its `PaletteHandles`; the app ranks its rows with
+  palette at the top of the window, with its search field and the navigate, open and close hints
+  (or, with `hints_with`, the keys and the note of each mode, as `PaletteHints`), and calls the app's render with its `PaletteHandles`; the app ranks its rows with
   `command_palette::fuzzy` (`rank_paths` for thousands of files with no allocation per path,
   `rank_labels` for the actions, on one scale) and builds its groups on `palette_list`, drawing
   each row with `palette_row`, `icon_leading` and `highlighted`.
@@ -277,7 +279,8 @@ let body = cx.new(|cx| {
 
 - **Extras per editor**: `EditorDisplay` turns the line numbers, the current line, the minimap,
   soft wrap by default, folding, the find bar and Go to line on or off, and marks the occurrences
-  of the selected word in an `OccurrenceColor` (`EditorView::occurrence_count` gives their count). The app sets the default
+  of the selected word in an `OccurrenceColor` (`EditorView::occurrence_count` gives their count),
+  and sets the height of a line (`LineHeight`: compact, normal or relaxed). The app sets the default
   of every editor with `cx.set_global` and gives one editor its own with `set_display`.
 - **Vim**: `EditorDisplay::vim` gives the editor Vim key bindings (normal, insert, visual and
   visual line modes, motions, operators, text objects, registers, `.` and the `:` command line,

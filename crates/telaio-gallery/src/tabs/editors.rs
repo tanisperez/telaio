@@ -223,6 +223,7 @@ impl EditorsDemo {
                         light: 0x4f46e5,
                         dark: 0x818cf8,
                     }),
+                    line_height: telaio_editor::LineHeight::Relaxed,
                     ..EditorDisplay::default()
                 },
                 cx,
@@ -243,6 +244,7 @@ impl EditorsDemo {
                 EditorDisplay {
                     minimap: false,
                     goto_line: false,
+                    line_height: telaio_editor::LineHeight::Compact,
                     ..EditorDisplay::default()
                 },
                 cx,
@@ -368,11 +370,11 @@ impl Gallery {
                 &demo.body,
             ))
             .child(item(
-                "Script: autocompletion (type or Ctrl+Space), Duplicate line and Delete line",
+                "Script: relaxed line height, autocompletion (type or Ctrl+Space), Duplicate line and Delete line",
                 &demo.script,
             ))
             .child(item(
-                "Read only response: Copy and Select all",
+                "Read only response: compact line height, Copy and Select all",
                 &demo.response,
             ))
     }

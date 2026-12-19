@@ -45,9 +45,25 @@ pub fn register(cx: &App) {
     let _ = cx.text_system().add_fonts(fonts);
 }
 
+/// The families a font picker lists: `bundled` first, then every other family of `installed` (as
+/// `cx.text_system().all_font_names()` returns them, already sorted) once each, then `current` if
+/// it is in neither, so a family written by hand in a settings file still shows as chosen.
+pub fn font_options(bundled: &str, installed: &[String], current: &str) -> Vec<String> {
+    let mut options = vec![bundled.to_string()];
+    for name in installed {
+        if !options.contains(name) {
+            options.push(name.clone());
+        }
+    }
+    if !options.iter().any(|name| name == current) {
+        options.push(current.to_string());
+    }
+    options
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ALL;
+    use super::{ALL, font_options};
 
     #[test]
     fn every_bundled_font_is_a_truetype_file() {
@@ -55,5 +71,27 @@ mod tests {
             // A TrueType file starts with the sfnt version 1.0.
             assert_eq!(font.get(..4), Some([0u8, 1, 0, 0].as_slice()));
         }
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn the_bundled_family_goes_first_and_once() {
+        let installed = names(&["Arial", "Geist", "Noto Sans", "Arial"]);
+        assert_eq!(
+            font_options("Geist", &installed, "Geist"),
+            names(&["Geist", "Arial", "Noto Sans"])
+        );
+    }
+
+    #[test]
+    fn a_family_no_longer_installed_is_kept_at_the_end() {
+        let installed = names(&["Arial"]);
+        assert_eq!(
+            font_options("Geist", &installed, "Fira Code"),
+            names(&["Geist", "Arial", "Fira Code"])
+        );
     }
 }
