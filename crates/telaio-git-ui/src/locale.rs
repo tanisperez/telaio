@@ -4,9 +4,7 @@
 /// The text of `key` for `count`, from its `.one` or `.other` form, with `%{count}` formatted as
 /// the app's language writes numbers.
 pub(crate) fn plural(key: &str, count: usize) -> String {
-    let key = telaio_app::language::plural_key(key, count);
-    let count_text = telaio_app::number::format_integer(count as u64);
-    rust_i18n::t!(key.as_str(), count = count_text).to_string()
+    telaio_app::plural!(key, count)
 }
 
 #[cfg(test)]

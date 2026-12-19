@@ -10,6 +10,7 @@
 //! - [`paths`]: the app's config folder.
 //! - [`window`]: small helpers to open the main window the same way in every app.
 //! - [`about`]: the header of the About pane.
+//! - [`plural!`]: the text of a plural key, from the calling crate's translations.
 //!
 //! The pieces are independent and composable: nothing here owns `main`.
 //!
@@ -26,6 +27,7 @@ mod locale;
 pub mod logging;
 pub mod number;
 pub mod paths;
+mod plural;
 pub mod window;
 
 pub use identity::AppIdentity;
