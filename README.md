@@ -22,6 +22,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
 | [`telaio-diff`](#telaio-diff) | A side by side comparer: two editors, the blocks that differ joined by a strip with a revert button per block, scrolling together |
+| [`telaio-git-ui`](#telaio-git-ui) | The Git integration of ted: the commit panel's rows and the selection of the next commit (per file and per block, never the git index), sync, the branch menu and the gutter marks. The plain state for now; the views follow |
 | [`telaio-git`](#telaio-git) | A git client that drives the `git` executable: status, staging, diffs, commit, push, pull, fetch, branches, stash, log, the commit graph and shallow clones |
 | `telaio-gallery` | Not a dependency: every component in every state, under every sample palette ([Gallery](#gallery)) |
 
@@ -288,6 +289,31 @@ cx.subscribe(&compare, |this, compare, event: &CompareEvent, cx| match event {
 It reads no file and runs no git: the app gives both texts, every label (`CompareLabels`) and how
 to build an editor (its menu and display), and saves the right side itself.
 
+## telaio-git-ui
+
+The Git integration of ted, moved here so every app gets the same one (telaio #77). It builds on
+`telaio-git`, which runs git, and holds what the apps showed on top of it. So far, the plain state,
+tested without a window:
+
+- `state`: git's availability, the repository of the open folder with its status, the rows of the
+  commit panel (`change_rows`, a tree or a flat list), the explorer's status letters and the
+  counts of the next commit.
+- `selection`: what the next commit takes, as in IntelliJ: a check per file and per block of
+  changes, kept apart from the git index. The app commits it with `Repo::commit_selection`.
+- `sync`: the command in flight, the last failure with git's output and its message, and when to
+  commit or fetch.
+- `branches`: the branch menu's groups (Recent, Local, one per remote) and relative times.
+- `gutter`: the editor's change marks from a file's diff.
+
+```rust
+let rows = change_rows(&status, repo.prefix(), &collapsed, flat, &selection);
+let counts = commit_counts(&status, repo.prefix(), &selection);
+let ready = can_commit(message, counts, amend, running);
+```
+
+App rules (Postino's secret files, its stash prefix) stay in the app. Strings:
+`crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`).
+
 ## telaio-git
 
 The git client extracted from Postino (no `gpui`, plain blocking logic, run it on a background
@@ -366,6 +392,7 @@ telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" 
 telaio-git = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
 telaio-editor = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
 telaio-diff = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
+telaio-git-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0" }
 telaio-syntax = { git = "https://github.com/tanisperez/telaio", tag = "v0.38.0", features = ["javascript"] }
 ```
 
@@ -386,6 +413,7 @@ telaio-update = { path = "../telaio/crates/telaio-update" }
 telaio-git = { path = "../telaio/crates/telaio-git" }
 telaio-editor = { path = "../telaio/crates/telaio-editor" }
 telaio-diff = { path = "../telaio/crates/telaio-diff" }
+telaio-git-ui = { path = "../telaio/crates/telaio-git-ui" }
 telaio-syntax = { path = "../telaio/crates/telaio-syntax" }
 telaio-text = { path = "../telaio/crates/telaio-text" }
 ```
