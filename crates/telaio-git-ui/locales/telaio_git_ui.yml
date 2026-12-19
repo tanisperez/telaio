@@ -1052,3 +1052,83 @@ _version: 2
   es: "Push y Commit y push muestran los commits que van a salir y preguntan antes."
   gl: "Push e Commit e push amosan os commits que van saír e preguntan antes."
   it: "Push e Commit e push mostrano i commit in uscita e chiedono prima."
+"telaio_git_ui.secrets.text.one":
+  en: "%{files} holds secrets and is checked for the commit."
+  es: "%{files} contiene secretos y está marcado para el commit."
+  gl: "%{files} contén segredos e está marcado para o commit."
+  it: "%{files} contiene segreti ed è selezionato per il commit."
+"telaio_git_ui.secrets.text.other":
+  en: "%{files} hold secrets and are checked for the commit."
+  es: "%{files} contienen secretos y están marcados para el commit."
+  gl: "%{files} conteñen segredos e están marcados para o commit."
+  it: "%{files} contengono segreti e sono selezionati per il commit."
+"telaio_git_ui.secrets.uncheck":
+  en: "Uncheck"
+  es: "Desmarcar"
+  gl: "Desmarcar"
+  it: "Deseleziona"
+"telaio_git_ui.secrets.ignore":
+  en: "Add to .gitignore"
+  es: "Añadir a .gitignore"
+  gl: "Engadir a .gitignore"
+  it: "Aggiungi a .gitignore"
+"telaio_git_ui.settings.pull":
+  en: "Pull strategy"
+  es: "Estrategia de pull"
+  gl: "Estratexia de pull"
+  it: "Strategia di pull"
+"telaio_git_ui.settings.pull_description":
+  en: "Follow git config uses pull.rebase and pull.ff, and merges when they are not set."
+  es: "Seguir la configuración de git usa pull.rebase y pull.ff, y fusiona si no están definidos."
+  gl: "Seguir a configuración de git usa pull.rebase e pull.ff, e fusiona se non están definidos."
+  it: "Segui la configurazione di git usa pull.rebase e pull.ff, e fa il merge se non sono impostati."
+"telaio_git_ui.settings.pull_follow":
+  en: "Follow git config"
+  es: "Seguir config de git"
+  gl: "Seguir config de git"
+  it: "Segui config di git"
+"telaio_git_ui.settings.pull_merge":
+  en: "Merge"
+  es: "Fusionar"
+  gl: "Fusionar"
+  it: "Merge"
+"telaio_git_ui.settings.pull_rebase":
+  en: "Rebase"
+  es: "Rebase"
+  gl: "Rebase"
+  it: "Rebase"
+"telaio_git_ui.settings.security_title":
+  en: "Security"
+  es: "Seguridad"
+  gl: "Seguridade"
+  it: "Sicurezza"
+"telaio_git_ui.settings.block_secrets":
+  en: "Block commits with secrets"
+  es: "Bloquear commits con secretos"
+  gl: "Bloquear commits con segredos"
+  it: "Blocca i commit con segreti"
+"telaio_git_ui.settings.block_secrets_description":
+  en: "Stops the commit when a %{files} file is checked."
+  es: "Detiene el commit cuando un archivo %{files} está marcado."
+  gl: "Detén o commit cando un ficheiro %{files} está marcado."
+  it: "Ferma il commit quando un file %{files} è selezionato."
+"telaio_git_ui.settings.author_title":
+  en: "Author"
+  es: "Autor"
+  gl: "Autor"
+  it: "Autore"
+"telaio_git_ui.settings.author":
+  en: "Commit author"
+  es: "Autor de los commits"
+  gl: "Autor dos commits"
+  it: "Autore dei commit"
+"telaio_git_ui.settings.author_description":
+  en: "From git's user.name and user.email. Read only."
+  es: "De user.name y user.email de git. Solo lectura."
+  gl: "De user.name e user.email de git. Só lectura."
+  it: "Da user.name e user.email di git. Sola lettura."
+"telaio_git_ui.settings.author_not_configured":
+  en: "Not configured"
+  es: "Sin configurar"
+  gl: "Sen configurar"
+  it: "Non configurato"

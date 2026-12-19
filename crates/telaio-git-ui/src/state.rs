@@ -125,6 +125,9 @@ pub struct GitState {
     /// The branches and recent checkouts, read when the repository opens and after every
     /// status change, for the branch menu.
     pub branches: Option<Arc<BranchList>>,
+    /// The `user.name` and `user.email` git commits with, read when the repository opens, for
+    /// the Git settings page. `None` while unknown or when either is not set.
+    pub author: Option<telaio_git::Author>,
 }
 
 /// What `git for-each-ref` and the reflog said about the branches.
@@ -152,6 +155,7 @@ impl Default for GitState {
             commit: Default::default(),
             sync: Default::default(),
             branches: None,
+            author: None,
         }
     }
 }
@@ -336,6 +340,29 @@ pub fn commit_counts(status: &Status, prefix: &str, selection: &Selection) -> Co
         }
     }
     counts
+}
+
+/// The files checked for the next commit whose path ends with one of `suffixes` (the app's
+/// secret files, Postino's `.local.env`), repository relative. A deleted file does not count:
+/// deleting a secret commits none of it.
+pub fn checked_secrets(
+    status: &Status,
+    prefix: &str,
+    selection: &Selection,
+    suffixes: &[&str],
+) -> Vec<String> {
+    if suffixes.is_empty() {
+        return Vec::new();
+    }
+    let (entries, _) = status.split_by_prefix(prefix);
+    entries
+        .iter()
+        .filter(|entry| suffixes.iter().any(|suffix| entry.path.ends_with(suffix)))
+        .filter(|entry| entry.worktree != Change::Deleted)
+        .filter(|entry| entry.index != Change::Deleted)
+        .filter(|entry| selection.check(&entry.path, entry.untracked) != Check::Off)
+        .map(|entry| entry.path.clone())
+        .collect()
 }
 
 /// How many files the next commit takes, for the panel's counter ("1 modified, 1 new").
@@ -581,6 +608,30 @@ mod tests {
             behind: 0,
             entries,
         }
+    }
+
+    #[test]
+    fn checked_secrets_are_the_checked_files_with_a_secret_suffix() {
+        let status = status(vec![
+            entry("env/dev.local.env", Change::Unmodified, Change::Modified),
+            entry("env/old.local.env", Change::Unmodified, Change::Deleted),
+            entry("env/dev.env", Change::Unmodified, Change::Modified),
+            untracked("env/prod.local.env"),
+            untracked("env/qa.local.env"),
+        ]);
+        let mut selection = Selection::default();
+        selection.set_whole(&["env/qa.local.env".to_string()], true);
+        let suffixes = &[".local.env"];
+        assert_eq!(
+            checked_secrets(&status, "", &selection, suffixes),
+            vec!["env/dev.local.env", "env/qa.local.env"]
+        );
+        selection.set_whole(&["env/dev.local.env".to_string()], false);
+        assert_eq!(
+            checked_secrets(&status, "", &selection, suffixes),
+            vec!["env/qa.local.env"]
+        );
+        assert!(checked_secrets(&status, "", &selection, &[]).is_empty());
     }
 
     fn summary(rows: &[ChangeRow]) -> Vec<String> {

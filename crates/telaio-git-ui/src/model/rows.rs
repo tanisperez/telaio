@@ -28,6 +28,20 @@ impl GitModel {
         cx.emit(GitEvent::SelectionChanged);
     }
 
+    /// "Add to .gitignore" of the secrets banner: adds each of `paths` (repository relative) to
+    /// the root `.gitignore` and unchecks it.
+    pub fn ignore_files(&mut self, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(repo) = self.state.repo().cloned() else {
+            return;
+        };
+        self.set_commit_checks(&paths, false, cx);
+        self.run_write(window, cx, move || {
+            paths
+                .iter()
+                .try_for_each(|path| repo.add_to_gitignore(path))
+        });
+    }
+
     /// Checks or unchecks blocks `blocks` of `path`, whose blocks have `keys` (the comparer's
     /// checks, ted #151).
     pub fn set_blocks(

@@ -11,7 +11,7 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
-use telaio_git::{CommitPart, FailureKind, FileVersion, GitError, PullMode, PushTarget, Repo};
+use telaio_git::{CommitPart, FailureKind, FileVersion, GitError, PushTarget, Repo};
 
 use telaio_ui::components::{
     ConfirmDialog, ModalPlacement, NeutralButtonExt, PrimaryButton, framed_dialog, modal_body,
@@ -86,6 +86,9 @@ impl GitModel {
         };
         let message = self.commit_input.read(cx).value().to_string();
         let amend = self.state.commit.amend;
+        if self.secrets_block() {
+            return;
+        }
         if !can_commit(
             &message,
             self.state.commit.counts,
@@ -276,16 +279,17 @@ impl GitModel {
         );
     }
 
-    /// Pulls (as git config says: merge unless `pull.rebase` is set), and pushes afterwards when
-    /// `then_push` ("Pull and push" after a rejected push).
+    /// Pulls as [`GitConfig::pull_mode`](super::GitConfig::pull_mode) says, and pushes afterwards
+    /// when `then_push` ("Pull and push" after a rejected push).
     pub fn pull(&mut self, then_push: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(repo) = self.state.repo().cloned() else {
             return;
         };
+        let mode = self.config.pull_mode;
         self.run_op(
             GitOp::Pull,
             false,
-            move || repo.pull(PullMode::FollowConfig),
+            move || repo.pull(mode),
             move |model, (), window, cx| {
                 log::info!("pulled");
                 model.after_head_moved(cx);

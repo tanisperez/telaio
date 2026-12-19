@@ -14,7 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use telaio_ui::components::{
-    CheckState, EmptyState, IconButton, PrimaryButton, SecondaryButton, SectionLabel, TextArea,
+    CheckState, EmptyState, GhostButton, IconButton, PrimaryButton, SecondaryButton, SectionLabel, TextArea,
     TreeRow, TriCheckbox,
 };
 
@@ -417,7 +417,9 @@ impl GitPanel {
         let amend = git.commit.amend;
         let commit_input = model.commit_input.clone();
         let message = commit_input.read(cx).value();
-        let enabled = can_commit(&message, counts, amend, running);
+        let blocked = model.secrets_block();
+        let secrets = git.commit.secrets.clone();
+        let enabled = can_commit(&message, counts, amend, running) && !blocked;
 
         let message_box = div()
             .key_context("CommitMessage")
@@ -476,6 +478,9 @@ impl GitPanel {
                 .border_t_1()
                 .border_color(palette.border)
                 .child(message_box)
+                .when(blocked, |column| {
+                    column.child(render_secrets_banner(&self.git, secrets, palette))
+                })
                 .child(
                     h_flex()
                         .flex_wrap()
@@ -499,6 +504,71 @@ impl GitPanel {
                 .into_any_element(),
         )
     }
+}
+
+/// The checked files hold secrets, so the commit is blocked until they are unchecked or ignored
+/// (Postino's design 6d).
+fn render_secrets_banner(
+    git: &Entity<GitModel>,
+    secrets: Vec<String>,
+    palette: &Palette,
+) -> AnyElement {
+    let names = secrets
+        .iter()
+        .map(|path| path.rsplit('/').next().unwrap_or(path))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let text = plural("telaio_git_ui.secrets.text", secrets.len()).replace("%{files}", &names);
+    let uncheck = {
+        let (git, paths) = (git.clone(), secrets.clone());
+        SecondaryButton::new("git-secrets-uncheck", t!("telaio_git_ui.secrets.uncheck")).on_click(
+            move |_, _, cx| {
+                git.update(cx, |git, cx| git.set_commit_checks(&paths, false, cx));
+            },
+        )
+    };
+    let ignore = {
+        let git = git.clone();
+        GhostButton::new("git-secrets-ignore", t!("telaio_git_ui.secrets.ignore")).on_click(
+            move |_, window, cx| {
+                let paths = secrets.clone();
+                git.update(cx, |git, cx| git.ignore_files(paths, window, cx));
+            },
+        )
+    };
+    v_flex()
+        .p(px(10.0))
+        .gap(px(8.0))
+        .rounded(px(8.0))
+        .bg(palette.danger.opacity(0.10))
+        .border_1()
+        .border_color(palette.danger.opacity(0.35))
+        .child(
+            h_flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    Icon::new(IconName::ShieldAlert)
+                        .small()
+                        .text_color(palette.danger),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.5))
+                        .text_color(palette.fg)
+                        .child(text),
+                ),
+        )
+        .child(
+            h_flex()
+                .flex_wrap()
+                .gap(px(6.0))
+                .child(uncheck)
+                .child(ignore),
+        )
+        .into_any_element()
 }
 
 /// The box of one of the commit buttons: it grows from [`COMMIT_BUTTON_MIN_WIDTH`], so both

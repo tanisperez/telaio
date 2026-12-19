@@ -101,6 +101,9 @@ pub struct CommitBox {
     pub amend: bool,
     /// What the next commit takes, counted after every status or selection change.
     pub counts: CommitCounts,
+    /// The checked files that hold secrets ([`crate::state::checked_secrets`]): while there is
+    /// one and [`crate::GitConfig::block_secrets`] is on, the commit is blocked.
+    pub secrets: Vec<String>,
 }
 
 /// The sync state of the window: the command in flight and the last failure.

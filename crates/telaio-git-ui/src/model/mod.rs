@@ -8,14 +8,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::state::{
-    GitAvailability, GitState, RepoState, change_rows, commit_counts, explorer_marks,
-    needs_detection, wsl_distro_of,
+    GitAvailability, GitState, RepoState, change_rows, checked_secrets, commit_counts,
+    explorer_marks, needs_detection, wsl_distro_of,
 };
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
-use telaio_git::Executable;
+use telaio_git::{Executable, PullMode};
 
 mod branches;
 mod rows;
@@ -62,6 +62,13 @@ pub struct GitConfig {
     /// The start of the message of the stashes the app makes itself on "Stash and check out",
     /// followed by the branch name. Tells them apart from the user's own stashes.
     pub auto_stash_prefix: &'static str,
+    /// How a pull joins the remote commits with the local ones.
+    pub pull_mode: PullMode,
+    /// The ends of the names of the app's secret files (Postino: `.local.env`). Empty, the app
+    /// has none and the settings page shows no Security section.
+    pub secret_suffixes: &'static [&'static str],
+    /// Whether a checked secret file blocks the commit (with [`Self::secret_suffixes`]).
+    pub block_secrets: bool,
 }
 
 impl Default for GitConfig {
@@ -75,6 +82,9 @@ impl Default for GitConfig {
             diff_side_by_side: true,
             highlight_max_bytes: 4 * 1024 * 1024,
             auto_stash_prefix: "auto:",
+            pull_mode: PullMode::FollowConfig,
+            secret_suffixes: &[],
+            block_secrets: true,
         }
     }
 }
@@ -148,7 +158,29 @@ impl GitModel {
 
     /// The settings changed. Detecting git again is the caller's choice ([`Self::detect`]).
     pub fn set_config(&mut self, config: GitConfig) {
+        let secrets_changed = config.secret_suffixes != self.config.secret_suffixes;
         self.config = config;
+        if secrets_changed {
+            self.state.commit.secrets = self.secrets();
+        }
+    }
+
+    /// The checked secret files, from the last status and the selection.
+    fn secrets(&self) -> Vec<String> {
+        match self.state.status() {
+            Some((repo, status)) => checked_secrets(
+                status,
+                repo.prefix(),
+                &self.state.selection,
+                self.config.secret_suffixes,
+            ),
+            None => Vec::new(),
+        }
+    }
+
+    /// Whether checked secret files block the commit now.
+    pub fn secrets_block(&self) -> bool {
+        self.config.block_secrets && !self.state.commit.secrets.is_empty()
     }
 
     /// The settings the model was given.
@@ -231,6 +263,7 @@ impl GitModel {
         }
         self.state.repo = RepoState::Unknown;
         self.state.branches = None;
+        self.state.author = None;
         // A new explorer starts without marks.
         self.state.marks = Arc::default();
         self.state.ignored_dirs = Arc::default();
@@ -250,9 +283,24 @@ impl GitModel {
         };
         self.tasks.discover = Some(cx.spawn(async move |this, cx| {
             let result = cx
-                .background_spawn(async move { git.discover(&root) })
+                .background_spawn(async move {
+                    let repo = git.discover(&root)?;
+                    // The author is only shown, so failing to read it leaves it unknown.
+                    let author = match &repo {
+                        Some(repo) => repo.author().unwrap_or_else(|error| {
+                            log::warn!("reading the git author failed: {error}");
+                            None
+                        }),
+                        None => None,
+                    };
+                    Ok((repo, author))
+                })
                 .await;
             let _ = this.update(cx, |model, cx| {
+                let result = result.map(|(repo, author)| {
+                    model.state.author = author;
+                    repo
+                });
                 model.state.repo = match result {
                     Ok(Some(repo)) => {
                         log::debug!(
@@ -415,6 +463,8 @@ impl GitModel {
         git.rows = Arc::new(rows);
         git.file_order = Arc::new(order);
         git.commit.counts = counts;
+        self.state.commit.secrets = self.secrets();
+        let git = &mut self.state;
         if marks != *git.marks {
             git.marks = Arc::new(marks);
             cx.emit(GitEvent::MarksChanged);

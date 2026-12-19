@@ -1,12 +1,13 @@
 //! [`GitSettings`], the "Git" page of the apps' Settings modal, ported from ted and Postino: the
 //! git executable (the system's or one picked by hand) with what was detected, the automatic
-//! fetch, the confirmations before pushing and discarding, and what Ctrl+Enter does in the
-//! commit message.
+//! fetch, the pull strategy, the confirmations before pushing and discarding, what Ctrl+Enter
+//! does in the commit message, the block on secret files (for an app that has them) and the
+//! commit author.
 //!
 //! The page edits the [`GitModel`]'s [`GitConfig`] and reports each change with a
 //! [`GitSettingsEvent`]: the app keeps the values in its own settings file, applies them and,
-//! on [`GitSettingsEvent::Detect`], detects git again. An app with settings of its own (Postino's
-//! pull strategy) appends its sections after [`GitSettings::sections`].
+//! on [`GitSettingsEvent::Detect`], detects git again. An app with settings of its own appends its
+//! sections after [`GitSettings::sections`].
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,7 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
-use telaio_git::{DetectError, Executable, MIN_VERSION};
+use telaio_git::{Author, DetectError, Executable, MIN_VERSION, PullMode};
 use telaio_ui::components::{
     GhostButton, LabeledRow, SearchableSelect, SecondaryButton, SectionHeading, SegmentedControl,
     SegmentedItem, SelectHandle, SelectOption, on_pick, pick, select_state, set_options,
@@ -137,9 +138,11 @@ impl GitSettings {
         let this = page.read(cx);
         let git = this.git.read(cx);
         let (config, availability) = (git.config().clone(), git.state.availability.clone());
+        let author = git.state.author.clone();
         let palette = cx.palette();
+        let mono = cx.theme().mono_font_family.clone();
         let weak = page.downgrade();
-        vec![
+        let mut sections = vec![
             executable_section(
                 weak.clone(),
                 &palette,
@@ -148,8 +151,13 @@ impl GitSettings {
                 &this.select,
             ),
             sync_section(weak.clone(), &palette, &config),
-            changes_section(weak, &palette, &config),
-        ]
+            changes_section(weak.clone(), &palette, &config),
+        ];
+        if !config.secret_suffixes.is_empty() {
+            sections.push(security_section(weak, &palette, &config));
+        }
+        sections.push(author_section(author.as_ref(), &palette, mono));
+        sections
     }
 }
 
@@ -232,11 +240,92 @@ fn sync_section(
                     "settings-git-confirm-push",
                     config.confirm_push,
                     palette,
-                    weak,
+                    weak.clone(),
                     |config, on| config.confirm_push = on,
                 ),
             )
             .description(t!("telaio_git_ui.settings.confirm_push_description")),
+        )
+        .child(
+            LabeledRow::new(t!("telaio_git_ui.settings.pull"), pull_control(weak, config))
+                .description(t!("telaio_git_ui.settings.pull_description")),
+        )
+        .into_any_element()
+}
+
+/// Follow git config, Merge or Rebase.
+fn pull_control(weak: WeakEntity<GitSettings>, config: &GitConfig) -> SegmentedControl {
+    let mut control = SegmentedControl::new("settings-git-pull");
+    for (mode, label) in [
+        (PullMode::FollowConfig, t!("telaio_git_ui.settings.pull_follow")),
+        (PullMode::Merge, t!("telaio_git_ui.settings.pull_merge")),
+        (PullMode::Rebase, t!("telaio_git_ui.settings.pull_rebase")),
+    ] {
+        let weak = weak.clone();
+        control = control.item(
+            SegmentedItem::new(label)
+                .selected(mode == config.pull_mode)
+                .on_click(move |_, cx| {
+                    let _ = weak.update(cx, |page, cx| {
+                        page.change(cx, |config| config.pull_mode = mode)
+                    });
+                }),
+        );
+    }
+    control
+}
+
+/// "Security": whether a checked secret file blocks the commit.
+fn security_section(
+    weak: WeakEntity<GitSettings>,
+    palette: &Palette,
+    config: &GitConfig,
+) -> AnyElement {
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!(
+            "telaio_git_ui.settings.security_title"
+        )))
+        .child(
+            LabeledRow::new(
+                t!("telaio_git_ui.settings.block_secrets"),
+                setting_switch(
+                    "settings-git-block-secrets",
+                    config.block_secrets,
+                    palette,
+                    weak,
+                    |config, on| config.block_secrets = on,
+                ),
+            )
+            .description(t!(
+                "telaio_git_ui.settings.block_secrets_description",
+                files = config.secret_suffixes.join(", ")
+            )),
+        )
+        .into_any_element()
+}
+
+/// "Author": who git commits as, read only.
+fn author_section(author: Option<&Author>, palette: &Palette, mono: SharedString) -> AnyElement {
+    let value = match author {
+        Some(author) => div()
+            .font_family(mono)
+            .text_size(px(12.0))
+            .text_color(palette.fg_muted)
+            .child(format!("{} <{}>", author.name, author.email)),
+        None => div()
+            .text_size(px(12.0))
+            .text_color(palette.fg_subtle)
+            .child(t!("telaio_git_ui.settings.author_not_configured")),
+    };
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!(
+            "telaio_git_ui.settings.author_title"
+        )))
+        .child(
+            LabeledRow::new(t!("telaio_git_ui.settings.author"), value)
+                .description(t!("telaio_git_ui.settings.author_description")),
         )
         .into_any_element()
 }
