@@ -566,6 +566,8 @@ pub struct EditorView {
     pub(crate) replace_input: Option<Entity<InputState>>,
     /// This editor's own display, over the app's global one ([`EditorDisplay`]).
     display: Option<EditorDisplay>,
+    /// The app's change to the global display for this editor ([`Self::adjust_display`]).
+    display_adjust: Option<fn(EditorDisplay) -> EditorDisplay>,
     /// The blinking of the cursor, when [`EditorDisplay::cursor_blink`] is on.
     blink: Blink,
     /// The app's highlights ([`Self::set_highlights`]).
@@ -758,6 +760,7 @@ impl EditorView {
             history_pos: None,
             replace_input: None,
             display: None,
+            display_adjust: None,
             highlights: None,
             blink: Blink {
                 visible: true,
@@ -849,11 +852,32 @@ impl EditorView {
         cx.notify();
     }
 
-    /// What this editor shows: its own display, else the app's global one, else the default.
+    /// Follows the app's global [`EditorDisplay`] with `adjust` applied to it, so this editor
+    /// keeps the user's settings and changes only what it needs (no minimap in a small field,
+    /// say). Unlike [`Self::set_display`], a later change of the global reaches it.
+    pub fn adjust_display(
+        &mut self,
+        adjust: fn(EditorDisplay) -> EditorDisplay,
+        cx: &mut Context<Self>,
+    ) {
+        self.display_adjust = Some(adjust);
+        cx.notify();
+    }
+
+    /// What this editor shows: its own display, else the app's global one (or the default)
+    /// through its adjustment.
     pub fn display(&self, cx: &App) -> EditorDisplay {
-        self.display
-            .or_else(|| cx.try_global::<EditorDisplay>().copied())
-            .unwrap_or_default()
+        if let Some(display) = self.display {
+            return display;
+        }
+        let global = cx
+            .try_global::<EditorDisplay>()
+            .copied()
+            .unwrap_or_default();
+        match self.display_adjust {
+            Some(adjust) => adjust(global),
+            None => global,
+        }
     }
 
     pub fn focus_handle(&self) -> &FocusHandle {

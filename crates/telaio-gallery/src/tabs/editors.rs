@@ -172,10 +172,11 @@ impl EditorsDemo {
                 TelaioEditorState::with_text(BODY_SAMPLE, Language::Json),
                 cx,
             );
-            view.set_display(
-                EditorDisplay {
+            // The app's display without the minimap: a change of the global reaches it.
+            view.adjust_display(
+                |display| EditorDisplay {
                     minimap: false,
-                    ..EditorDisplay::default()
+                    ..display
                 },
                 cx,
             );

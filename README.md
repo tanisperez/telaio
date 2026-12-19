@@ -268,7 +268,8 @@ telaio_editor::init(cx); // the key bindings of the editor, its find bar and Go 
 
 let body = cx.new(|cx| {
     let mut view = EditorView::new(EditorState::with_text(&text, Language::Json), cx);
-    view.set_display(EditorDisplay { minimap: false, ..EditorDisplay::default() }, cx);
+    // The user's settings (the global), without the minimap.
+    view.adjust_display(|display| EditorDisplay { minimap: false, ..display }, cx);
     view.set_context_menu(|entries, edit, _, _| {
         entries.section(MenuEntries::new().action(t!("app.format"), Box::new(Format)))
     });
@@ -281,7 +282,9 @@ let body = cx.new(|cx| {
   soft wrap by default, folding, the find bar and Go to line on or off, and marks the occurrences
   of the selected word in an `OccurrenceColor` (`EditorView::occurrence_count` gives their count),
   and sets the height of a line (`LineHeight`: compact, normal or relaxed). The app sets the default
-  of every editor with `cx.set_global` and gives one editor its own with `set_display`.
+  of every editor with `cx.set_global`; one editor changes a few fields of it with
+  `adjust_display`, which follows later changes of the global, or takes a fixed display of its own
+  with `set_display`.
 - **Vim**: `EditorDisplay::vim` gives the editor Vim key bindings (normal, insert, visual and
   visual line modes, motions, operators, text objects, registers, `.` and the `:` command line,
   see `state::vim`). The app shows `EditorView::vim_status` (the mode and the keys typed so far)
