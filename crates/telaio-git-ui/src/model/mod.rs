@@ -43,7 +43,7 @@ struct GitTasks {
 }
 
 /// What the app's settings say about git, given to the model by the app.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GitConfig {
     /// The git executable to use.
     pub executable: Executable,

@@ -22,7 +22,7 @@ tag:
   blocks between them (`similar`), the strip with a revert per block and the column of marks.
 - `telaio-git-ui`: the Git integration of ted (telaio #77 to #80): the commit panel's rows, the
   selection of the next commit, sync, branches and gutter marks, the `GitModel` entity, the
-  commit panel (`GitPanel`), the comparer (`DiffView`), the history (`HistoryView`) and the branch menu (`BranchMenu`), with a
+  commit panel (`GitPanel`), the comparer (`DiffView`), the history (`HistoryView`), the branch menu (`BranchMenu`) and the settings page (`GitSettings`), with a
   `GitHost` trait for what only the app knows. For Postino.
 - `telaio-gallery`: the components gallery binary, not published.
 

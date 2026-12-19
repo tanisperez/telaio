@@ -22,7 +22,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
 | [`telaio-diff`](#telaio-diff) | A side by side comparer: two editors, the blocks that differ joined by a strip with a revert button per block, scrolling together |
-| [`telaio-git-ui`](#telaio-git-ui) | The Git integration of ted: the commit panel's rows and the selection of the next commit (per file and per block, never the git index), sync, the branch menu and the gutter marks, the Git model entity, the commit panel, the comparer, the history and the branch menu |
+| [`telaio-git-ui`](#telaio-git-ui) | The Git integration of ted: the commit panel's rows and the selection of the next commit (per file and per block, never the git index), sync, the branch menu and the gutter marks, the Git model entity, the commit panel, the comparer, the history, the branch menu and the settings page |
 | [`telaio-git`](#telaio-git) | A git client that drives the `git` executable: status, staging, diffs, commit, push, pull, fetch, branches, stash, log, the commit graph and shallow clones |
 | `telaio-gallery` | Not a dependency: every component in every state, under every sample palette ([Gallery](#gallery)) |
 
@@ -329,6 +329,10 @@ On top of it, the gpui side:
 - `BranchMenu`: the status bar's branch menu (telaio's searchable menu): Pull, Push, Fetch, New
   branch and History, the branches by group with a submenu each, and "Create branch" from the
   search text. The app renders its `menu()` with its own trigger and passes its shortcuts.
+- `GitSettings`: the Git page of the Settings modal (the executable and what was detected, the
+  automatic fetch, the confirmations before pushing and discarding, what Ctrl+Enter does). It
+  edits the model's `GitConfig` and reports `GitSettingsEvent::Changed` for the app to save and
+  `Detect` to detect git again; the app adds its own sections after `GitSettings::sections`.
 - `HistoryView`: the log with its graph, a search, a commit's message, its files and their diff;
   its panes and columns are a `HistoryLayout` the app keeps.
 

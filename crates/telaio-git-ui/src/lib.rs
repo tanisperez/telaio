@@ -33,6 +33,7 @@ pub mod message;
 pub mod model;
 pub mod panel;
 pub mod selection;
+pub mod settings_page;
 pub mod state;
 pub mod sync;
 
@@ -42,6 +43,7 @@ pub use history_view::HistoryView;
 pub use layout::HistoryLayout;
 pub use model::{CheckoutChoice, CheckoutTarget, GitConfig, GitEvent, GitModel};
 pub use panel::{GitHost, GitPanel, INSTALL_GIT_URL, letter_color};
+pub use settings_page::{GitSettings, GitSettingsEvent};
 
 actions!(
     telaio_git_ui,
