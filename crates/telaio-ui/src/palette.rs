@@ -12,6 +12,9 @@ use std::rc::Rc;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{App, BoxShadow, Global, Hsla, Rgba, px};
 
+use crate::syntax::SyntaxTheme;
+use crate::theme::ThemeFamily;
+
 /// The raw string values of one theme mode: `#rrggbb`, or `#rrggbbaa` for a translucent color.
 ///
 /// A malformed literal does not panic, it parses as opaque black (see [`hex`]).
@@ -305,6 +308,10 @@ pub struct Palette {
     pub keycap: Hsla,
     /// A key cap's bottom edge, the darker line that makes it read as a key.
     pub keycap_edge: Hsla,
+    /// The syntax colors of this mode, from the installed [`crate::ThemeFamily`]: for views that
+    /// color code by hand outside the editor, such as a JSON sample. Read them with
+    /// [`Self::syntax_color`]. Empty in a palette built from tokens alone.
+    pub syntax: SyntaxTheme,
 }
 
 /// A semantic color pair: what [`Palette::tone_colors`] maps to a foreground and a subtle
@@ -391,7 +398,24 @@ impl Palette {
             } else {
                 rgba(20, 22, 40, 0.18)
             },
+            syntax: SyntaxTheme::default(),
         }
+    }
+
+    /// The same palette with the syntax colors `syntax`, see [`Self::syntax`].
+    pub fn with_syntax(mut self, syntax: SyntaxTheme) -> Self {
+        self.syntax = syntax;
+        self
+    }
+
+    /// The color of the tree-sitter `capture`, as the editor paints it: the capture's own entry,
+    /// else that of its first part (`function.method` takes `function`'s), else [`Self::fg`].
+    pub fn syntax_color(&self, capture: &str) -> Hsla {
+        let first = capture.split('.').next().unwrap_or(capture);
+        self.syntax
+            .get(capture)
+            .or_else(|| self.syntax.get(first))
+            .map_or(self.fg, |style| style.hsla())
     }
 
     /// The palette of [`Tokens::DEFAULT_LIGHT`].
@@ -445,6 +469,16 @@ impl Palettes {
         Self {
             light: Rc::new(Palette::new(light, false)),
             dark: Rc::new(Palette::new(dark, true)),
+        }
+    }
+}
+
+impl Palettes {
+    /// Both palettes of `family`, its syntax colors included.
+    pub fn from_family(family: &ThemeFamily) -> Self {
+        Self {
+            light: Rc::new(Palette::new(&family.light, false).with_syntax(family.syntax_light)),
+            dark: Rc::new(Palette::new(&family.dark, true).with_syntax(family.syntax_dark)),
         }
     }
 }

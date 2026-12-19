@@ -180,7 +180,7 @@ pub fn install(cx: &mut App, family: &ThemeFamily) {
     if let Some(dark) = dark {
         theme.dark_theme = dark;
     }
-    cx.set_global(Palettes::new(&family.light, &family.dark));
+    cx.set_global(Palettes::from_family(family));
 }
 
 /// Rebuilds both `ThemeConfig`s from `family` and assigns them as the active `Theme`'s light and
@@ -205,7 +205,7 @@ pub fn apply(cx: &mut App, family: &ThemeFamily) {
     let theme = Theme::global_mut(cx);
     theme.light_theme = Rc::new(light);
     theme.dark_theme = Rc::new(dark);
-    cx.set_global(Palettes::new(&family.light, &family.dark));
+    cx.set_global(Palettes::from_family(family));
 }
 
 /// Which theme mode the app follows.
@@ -339,5 +339,27 @@ mod tests {
             let config: Result<ThemeConfig, _> = serde_json::from_value(family.config_json(dark));
             assert!(config.is_ok(), "dark = {dark}");
         }
+    }
+
+    /// The installed palettes carry each mode's syntax colors (#86), and a dotted capture with
+    /// no entry takes its first part's color, else the text color.
+    #[test]
+    fn palettes_carry_the_syntax_colors() {
+        use crate::palette::hex;
+        use crate::syntax::SyntaxStyle;
+        const LIGHT: SyntaxTheme = SyntaxTheme(&[("string", SyntaxStyle::color("#1d7a4f"))]);
+        const DARK: SyntaxTheme = SyntaxTheme(&[("function", SyntaxStyle::color("#7fb0ff"))]);
+        let family = ThemeFamily::new("Postino").syntax(LIGHT, DARK);
+        let palettes = Palettes::from_family(&family);
+        assert_eq!(palettes.light.syntax_color("string"), hex("#1d7a4f"));
+        assert_eq!(
+            palettes.dark.syntax_color("function.method"),
+            hex("#7fb0ff")
+        );
+        assert_eq!(palettes.dark.syntax_color("string"), palettes.dark.fg);
+        assert_eq!(
+            Palettes::default().light.syntax_color("string"),
+            Palettes::default().light.fg
+        );
     }
 }

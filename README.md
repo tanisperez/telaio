@@ -52,7 +52,9 @@ Postino as the reference implementation.
 - **Syntax colors**: the code editors' colors come from the app, never from telaio. A
   `SyntaxTheme` per mode maps tree-sitter captures (`keyword`, `comment`, `string`, `tag`, ...)
   to a `SyntaxStyle` (color, optional italic), set with `ThemeFamily::syntax(light, dark)`.
-  Captures it leaves out show in the text color.
+  Captures it leaves out show in the text color. The installed palettes carry them too, so a
+  view that colors code outside the editor (a JSON sample) reads
+  `cx.palette().syntax_color("string")`.
 - **Metrics**: control heights, the radius scale and component sizes (`telaio_ui::metrics`).
 - **Fonts**: Geist and Geist Mono, bundled (SIL Open Font License 1.1). The font files are public
   constants (`fonts::GEIST_REGULAR`, ..., and `fonts::ALL`), for an app that embeds them elsewhere
