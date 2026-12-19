@@ -42,6 +42,17 @@ impl RenderOnce for ScrollbarOverlay {
     }
 }
 
+/// A [`ScrollbarOverlay`] for a virtualized list (a `UniformListScrollHandle`), whose scrollbar
+/// keeps its state under `id`. The list leaves [`crate::metrics::SCROLLBAR_GUTTER`] free at its
+/// right so the thumb covers none of its rows' controls.
+pub fn list_overlay<H: ScrollbarHandle + Clone>(
+    handle: &H,
+    id: impl Into<ElementId>,
+    palette: &Palette,
+) -> Div {
+    overlay(handle, Some(id.into()), palette)
+}
+
 /// The overlay of [`ScrollbarOverlay`] for any scroll handle (a `UniformListScrollHandle` for a
 /// virtualized list), with an explicit element `id` for the scrollbar's own state when several
 /// share a call site.

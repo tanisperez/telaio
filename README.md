@@ -22,7 +22,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
 | [`telaio-diff`](#telaio-diff) | A side by side comparer: two editors, the blocks that differ joined by a strip with a revert button per block, scrolling together |
-| [`telaio-git-ui`](#telaio-git-ui) | The Git integration of ted: the commit panel's rows and the selection of the next commit (per file and per block, never the git index), sync, the branch menu and the gutter marks. The plain state for now; the views follow |
+| [`telaio-git-ui`](#telaio-git-ui) | The Git integration of ted: the commit panel's rows and the selection of the next commit (per file and per block, never the git index), sync, the branch menu and the gutter marks, the Git model entity and the commit panel |
 | [`telaio-git`](#telaio-git) | A git client that drives the `git` executable: status, staging, diffs, commit, push, pull, fetch, branches, stash, log, the commit graph and shallow clones |
 | `telaio-gallery` | Not a dependency: every component in every state, under every sample palette ([Gallery](#gallery)) |
 
@@ -291,8 +291,8 @@ to build an editor (its menu and display), and saves the right side itself.
 
 ## telaio-git-ui
 
-The Git integration of ted, moved here so every app gets the same one (telaio #77). It builds on
-`telaio-git`, which runs git, and holds what the apps showed on top of it. So far, the plain state,
+The Git integration of ted, moved here so every app gets the same one (telaio #77, #79). It builds
+on `telaio-git`, which runs git, and holds what the apps showed on top of it. The plain state,
 tested without a window:
 
 - `state`: git's availability, the repository of the open folder with its status, the rows of the
@@ -311,8 +311,29 @@ let counts = commit_counts(&status, repo.prefix(), &selection);
 let ready = can_commit(message, counts, amend, running);
 ```
 
-App rules (Postino's secret files, its stash prefix) stay in the app. Strings:
-`crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`).
+On top of it, the gpui side:
+
+- `GitModel`: one entity per window with the state above, the commit message and every git
+  command (status, the `.git` watcher, commit, push, pull, fetch, checkout with an automatic
+  stash, branches, discard, init), each on the background executor, one write at a time. It tells
+  the app what changed with `GitEvent`s (status, explorer marks, ignored folders, branches, `HEAD`
+  moved, files written, selection).
+- `GitPanel`: the commit panel (the tree of changes with their checks, the toolbar, the empty
+  states and the commit box) over a `GitModel`. What only the app knows (opening a diff or the
+  history, its Settings, its file and folder icons) it asks the app's `GitHost`.
+
+```rust
+let git = cx.new(|cx| GitModel::new(config, window, cx));
+cx.subscribe_in(&git, window, |app, _, event, window, cx| app.git_event(*event, window, cx))
+    .detach();
+let panel = cx.new(|cx| GitPanel::new(git.clone(), Rc::new(MyHost(cx.weak_entity())), cx));
+git.update(cx, |git, cx| git.detect(cx));
+```
+
+The app gives the model its folder (`set_folder`) and its settings (`GitConfig`: the executable,
+the automatic fetch, the confirmations, the stash prefix), and calls `telaio_git_ui::bind_keys`
+once at startup for the commit message's `Ctrl+Enter`. App rules (Postino's secret files) stay in
+the app. Strings: `crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`).
 
 ## telaio-git
 

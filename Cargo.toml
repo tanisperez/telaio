@@ -36,6 +36,9 @@ icu_locale_core = "2.3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The git client (telaio-git). The same requirement as Postino.
 dunce = "1"
+# The Git model (telaio-git-ui) watches `.git`. The same requirements as ted.
+notify = "8.2"
+async-channel = "2.5"
 # The comparer (telaio-diff): the line and word diff, the version gpui-component already builds.
 similar = { version = "2.7", features = ["unicode"] }
 

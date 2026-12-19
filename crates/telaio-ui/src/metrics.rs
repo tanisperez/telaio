@@ -303,4 +303,8 @@ pub const SWITCHER_ACTION_ROW_HEIGHT: f32 = 30.0;
 pub const SWITCHER_FILTER_HEIGHT: f32 = 32.0;
 pub const SWITCHER_FILTER_MARGINS: f32 = 8.0;
 /// Room at the right of the switcher's list for the overlay scrollbar, so it never covers an X.
+/// The room a list leaves at its right for the scrollbar laid over it
+/// ([`crate::components::scrollbar::list_overlay`]): the thumb's inset and its width while dragged.
+pub const SCROLLBAR_GUTTER: f32 = 12.0;
+
 pub const SWITCHER_SCROLLBAR_GUTTER: f32 = 12.0;

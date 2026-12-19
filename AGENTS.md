@@ -21,7 +21,8 @@ tag:
 - `telaio-diff`: the side by side comparer moved from ted's diff tab (ted #144): two editors, the
   blocks between them (`similar`), the strip with a revert per block and the column of marks.
 - `telaio-git-ui`: the Git integration of ted (telaio #77 to #80): the commit panel's rows, the
-  selection of the next commit, sync, branches and gutter marks, and later its views. For Postino.
+  selection of the next commit, sync, branches and gutter marks, the `GitModel` entity and the
+  commit panel (`GitPanel`, with a `GitHost` trait for what only the app knows). For Postino.
 - `telaio-gallery`: the components gallery binary, not published.
 
 It was extracted from Postino (Postino issue #139 and telaio milestone 0.2.0), whose code was the
@@ -60,7 +61,9 @@ building an app with telaio are in `~/.claude/rust/RULES.md` (the author's dotfi
   `telaio_editor.*`, four languages). Its tests need the grammars: `make lint` and `make test`
   run with `--all-features`.
 - `telaio-git-ui` runs git only through `telaio-git`, and its state modules have no gpui and are
-  tested without a window. App rules (Postino's secret files, the stash prefix) are passed in. Its
+  tested without a window. `GitModel` runs every command on the background executor and tells the
+  app what changed by `GitEvent`s; the views ask the app through `GitHost`, never by its type. App
+  rules (the stash prefix, the confirmations) come in `GitConfig`. Its
   strings are in `crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`, four
   languages).
 - `telaio-diff` reads no file, runs no git and has no strings: the app passes every label

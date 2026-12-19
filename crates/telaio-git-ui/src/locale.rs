@@ -1,5 +1,13 @@
-//! Checks of the Git integration's strings (`locales/telaio_git_ui.yml`). The tables are loaded by the
-//! `rust_i18n::i18n!` call in `lib.rs`; this module only holds tests.
+//! The Git integration's strings (`locales/telaio_git_ui.yml`), loaded by the `rust_i18n::i18n!`
+//! call in `lib.rs`: the plural helper and the checks of the tables.
+
+/// The text of `key` for `count`, from its `.one` or `.other` form, with `%{count}` formatted as
+/// the app's language writes numbers.
+pub(crate) fn plural(key: &str, count: usize) -> String {
+    let key = telaio_app::language::plural_key(key, count);
+    let count_text = telaio_app::number::format_integer(count as u64);
+    rust_i18n::t!(key.as_str(), count = count_text).to_string()
+}
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
@@ -69,21 +77,34 @@ mod tests {
         }
     }
 
-    /// The literal keys of every `t!` call in `source` whose first argument is a string literal.
-    fn literal_keys(source: &str) -> Vec<String> {
+    /// The literal keys of every call to `name` (`t!(`, `plural(`) in `source` whose first
+    /// argument is a string literal, on the same line or the next.
+    fn literal_keys(source: &str, name: &str) -> Vec<String> {
         let mut keys = Vec::new();
         let mut from = 0;
-        while let Some(found) = source[from..].find("t!(\"") {
+        while let Some(found) = source[from..].find(name) {
             let start = from + found;
-            let body = start + 4;
-            from = body;
-            // `format!(`, `assert!(` ... also end in `t!(`: only a standalone `t!` counts.
+            from = start + name.len();
+            // `format!(`, `assert!(` ... also end in `t!(`: only a standalone call counts.
             let previous = source[..start].chars().next_back();
             if previous.is_some_and(|c| c.is_alphanumeric() || c == '_') {
                 continue;
             }
-            if let Some(end) = source[body..].find('"') {
-                keys.push(source[body..body + end].to_string());
+            let rest = source[from..].trim_start();
+            let Some(body) = rest.strip_prefix('"') else {
+                continue;
+            };
+            let Some(end) = body.find('"') else {
+                continue;
+            };
+            let key = &body[..end];
+            // Only what looks like a key: this test's own `"t!("` is not one.
+            let is_key = key.contains('.')
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.');
+            if is_key {
+                keys.push(key.to_string());
             }
         }
         keys
@@ -101,7 +122,10 @@ mod tests {
         let mut missing = Vec::new();
         for file in files {
             let source = fs::read_to_string(&file).expect("read source");
-            for key in literal_keys(&source) {
+            let plurals = literal_keys(&source, "plural(")
+                .into_iter()
+                .flat_map(|key| [format!("{key}.one"), format!("{key}.other")]);
+            for key in literal_keys(&source, "t!(").into_iter().chain(plurals) {
                 if !english.contains_key(&key) {
                     missing.push(format!("{}: {key}", file.display()));
                 }

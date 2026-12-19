@@ -186,3 +186,380 @@ _version: 2
   es: "ayer"
   gl: "onte"
   it: "ieri"
+
+# The Git model, the commit panel and their dialogs (telaio #79).
+"telaio_git_ui.common.cancel":
+  en: "Cancel"
+  es: "Cancelar"
+  gl: "Cancelar"
+  it: "Annulla"
+"telaio_git_ui.common.close":
+  en: "Close"
+  es: "Cerrar"
+  gl: "Pechar"
+  it: "Chiudi"
+"telaio_git_ui.common.create":
+  en: "Create"
+  es: "Crear"
+  gl: "Crear"
+  it: "Crea"
+"telaio_git_ui.common.delete":
+  en: "Delete"
+  es: "Eliminar"
+  gl: "Eliminar"
+  it: "Elimina"
+"telaio_git_ui.common.rename":
+  en: "Rename"
+  es: "Renombrar"
+  gl: "Renomear"
+  it: "Rinomina"
+"telaio_git_ui.branch.delete_text":
+  en: "The branch %{name} will be deleted. Its commits stay where they are merged."
+  es: "Se borrará la rama %{name}. Sus commits siguen donde estén fusionados."
+  gl: "Borrarase a rama %{name}. Os seus commits seguen onde estean fusionados."
+  it: "Il branch %{name} sarà eliminato. I suoi commit restano dove sono stati uniti."
+"telaio_git_ui.branch.delete_title":
+  en: "Delete branch?"
+  es: "¿Borrar la rama?"
+  gl: "Borrar a rama?"
+  it: "Eliminare il branch?"
+"telaio_git_ui.branch.force_confirm":
+  en: "Delete anyway"
+  es: "Borrar de todos modos"
+  gl: "Borrar de todos xeitos"
+  it: "Elimina comunque"
+"telaio_git_ui.branch.force_text":
+  en: "%{name} has commits that are not merged anywhere else. Deleting it loses them."
+  es: "%{name} tiene commits que no están fusionados en ninguna otra rama. Si la borras, se pierden."
+  gl: "%{name} ten commits que non están fusionados en ningunha outra rama. Se a borras, pérdense."
+  it: "%{name} ha commit che non sono stati uniti altrove. Eliminandolo si perdono."
+"telaio_git_ui.branch.force_title":
+  en: "Delete an unmerged branch?"
+  es: "¿Borrar una rama sin fusionar?"
+  gl: "Borrar unha rama sen fusionar?"
+  it: "Eliminare un branch non unito?"
+"telaio_git_ui.branch.name_placeholder":
+  en: "Branch name"
+  es: "Nombre de la rama"
+  gl: "Nome da rama"
+  it: "Nome del branch"
+"telaio_git_ui.branch.new":
+  en: "New branch"
+  es: "Nueva rama"
+  gl: "Nova rama"
+  it: "Nuovo branch"
+"telaio_git_ui.branch.new_from":
+  en: "New branch from %{name}"
+  es: "Nueva rama desde %{name}"
+  gl: "Nova rama desde %{name}"
+  it: "Nuovo branch da %{name}"
+"telaio_git_ui.branch.rename":
+  en: "Rename branch"
+  es: "Renombrar rama"
+  gl: "Renomear rama"
+  it: "Rinomina branch"
+"telaio_git_ui.checkout.bring":
+  en: "Bring changes"
+  es: "Llevar los cambios"
+  gl: "Levar os cambios"
+  it: "Porta le modifiche"
+"telaio_git_ui.checkout.bring_text":
+  en: "Only works if they do not conflict with %{name}."
+  es: "Solo funciona si no chocan con %{name}."
+  gl: "Só funciona se non chocan con %{name}."
+  it: "Funziona solo se non sono in conflitto con %{name}."
+"telaio_git_ui.checkout.confirm":
+  en: "Check out"
+  es: "Cambiar"
+  gl: "Cambiar"
+  it: "Cambia"
+"telaio_git_ui.checkout.restored":
+  en: "Restored the changes stashed on %{name}."
+  es: "Se restauraron los cambios guardados en %{name}."
+  gl: "Restauráronse os cambios gardados en %{name}."
+  it: "Ripristinate le modifiche salvate su %{name}."
+"telaio_git_ui.checkout.stash":
+  en: "Stash and check out"
+  es: "Guardar con stash y cambiar"
+  gl: "Gardar con stash e cambiar"
+  it: "Salva con stash e cambia"
+"telaio_git_ui.checkout.stash_text":
+  en: "Restored when you come back to %{branch}."
+  es: "Se restauran al volver a %{branch}."
+  gl: "Restáuranse ao volver a %{branch}."
+  it: "Ripristinate quando torni su %{branch}."
+"telaio_git_ui.checkout.text.one":
+  en: "You have %{count} uncommitted change on %{branch}."
+  es: "Tienes %{count} cambio sin commit en %{branch}."
+  gl: "Tes %{count} cambio sen commit en %{branch}."
+  it: "Hai %{count} modifica senza commit su %{branch}."
+"telaio_git_ui.checkout.text.other":
+  en: "You have %{count} uncommitted changes on %{branch}."
+  es: "Tienes %{count} cambios sin commit en %{branch}."
+  gl: "Tes %{count} cambios sen commit en %{branch}."
+  it: "Hai %{count} modifiche senza commit su %{branch}."
+"telaio_git_ui.checkout.title":
+  en: "Check out %{name}?"
+  es: "¿Cambiar a %{name}?"
+  gl: "Cambiar a %{name}?"
+  it: "Passare a %{name}?"
+"telaio_git_ui.commit.amend":
+  en: "Amend"
+  es: "Amend"
+  gl: "Modificar o último"
+  it: "Modifica l'ultimo"
+"telaio_git_ui.commit.commit":
+  en: "Commit"
+  es: "Commit"
+  gl: "Commit"
+  it: "Commit"
+"telaio_git_ui.commit.commit_and_push":
+  en: "Commit and push…"
+  es: "Commit y push…"
+  gl: "Commit e Push…"
+  it: "Commit e Push…"
+"telaio_git_ui.commit.modified.one":
+  en: "%{count} modified"
+  es: "%{count} modificado"
+  gl: "%{count} modificado"
+  it: "%{count} modificato"
+"telaio_git_ui.commit.modified.other":
+  en: "%{count} modified"
+  es: "%{count} modificados"
+  gl: "%{count} modificados"
+  it: "%{count} modificati"
+"telaio_git_ui.commit.new.one":
+  en: "%{count} new"
+  es: "%{count} nuevo"
+  gl: "%{count} novo"
+  it: "%{count} nuovo"
+"telaio_git_ui.commit.new.other":
+  en: "%{count} new"
+  es: "%{count} nuevos"
+  gl: "%{count} novos"
+  it: "%{count} nuovi"
+"telaio_git_ui.commit.placeholder":
+  en: "Commit message"
+  es: "Mensaje del commit"
+  gl: "Mensaxe do commit"
+  it: "Messaggio del commit"
+"telaio_git_ui.discard.confirm":
+  en: "Discard"
+  es: "Descartar"
+  gl: "Descartar"
+  it: "Annulla modifiche"
+"telaio_git_ui.discard.text":
+  en: "The changes to %{name} will be lost. This cannot be undone."
+  es: "Se perderán los cambios de %{name}. No se puede deshacer."
+  gl: "Perderanse os cambios de %{name}. Os cambios descartados non se poden recuperar."
+  it: "Le modifiche a %{name} andranno perse. Le modifiche annullate non si possono recuperare."
+"telaio_git_ui.discard.title":
+  en: "Discard changes?"
+  es: "¿Descartar los cambios?"
+  gl: "Descartar os cambios?"
+  it: "Annullare le modifiche?"
+"telaio_git_ui.empty.ahead.one":
+  en: "1 commit to push."
+  es: "1 commit pendiente de push."
+  gl: "%{count} commit sen enviar aínda."
+  it: "%{count} commit non ancora inviato."
+"telaio_git_ui.empty.ahead.other":
+  en: "%{count} commits to push."
+  es: "%{count} commits pendientes de push."
+  gl: "%{count} commits sen enviar aínda."
+  it: "%{count} commit non ancora inviati."
+"telaio_git_ui.empty.clean":
+  en: "The working tree is clean."
+  es: "El árbol de trabajo está limpio."
+  gl: "Non hai nada pendente de commit."
+  it: "Non c'è nulla di cui eseguire il commit."
+"telaio_git_ui.empty.error":
+  en: "Git failed"
+  es: "Git ha fallado"
+  gl: "Git fallou"
+  it: "Git non è riuscito"
+"telaio_git_ui.empty.init":
+  en: "Initialize repository"
+  es: "Inicializar repositorio"
+  gl: "Inicializar repositorio"
+  it: "Inizializza repository"
+"telaio_git_ui.empty.missing":
+  en: "Git is not available"
+  es: "Git no está disponible"
+  gl: "Git non está dispoñible"
+  it: "Git non è disponibile"
+"telaio_git_ui.empty.missing_text":
+  en: "Install git or choose its executable in Settings."
+  es: "Instala git o elige su ejecutable en Configuración."
+  gl: "Postino usa o git instalado neste equipo. Instálao ou indica a súa ruta en Axustes."
+  it: "Postino usa il git installato su questo computer. Installalo o indica il suo percorso nelle Impostazioni."
+"telaio_git_ui.empty.no_changes":
+  en: "No changes"
+  es: "Sin cambios"
+  gl: "Sen cambios"
+  it: "Nessuna modifica"
+"telaio_git_ui.empty.not_a_repo":
+  en: "Not a git repository"
+  es: "No es un repositorio git"
+  gl: "Non é un repositorio Git"
+  it: "Non è un repository Git"
+"telaio_git_ui.empty.not_a_repo_text":
+  en: "This folder is not under version control."
+  es: "Esta carpeta no está bajo control de versiones."
+  gl: "Inicializa un neste espazo de traballo. Postino engade un .gitignore con *.local.env."
+  it: "Inizializzane uno in questo spazio di lavoro. Postino aggiunge un .gitignore con *.local.env."
+"telaio_git_ui.empty.open_settings":
+  en: "Git settings"
+  es: "Configuración de Git"
+  gl: "Abrir axustes de Git"
+  it: "Apri le impostazioni di Git"
+"telaio_git_ui.empty.trust":
+  en: "Trust this folder"
+  es: "Confiar en esta carpeta"
+  gl: "Confiar neste cartafol"
+  it: "Considera attendibile questa cartella"
+"telaio_git_ui.empty.untrusted":
+  en: "Git does not trust this folder"
+  es: "Git no confía en esta carpeta"
+  gl: "Git non confía neste cartafol"
+  it: "Git non considera attendibile questa cartella"
+"telaio_git_ui.error.title":
+  en: "Git failed"
+  es: "Git ha fallado"
+  gl: "Git fallou"
+  it: "Git non è riuscito"
+"telaio_git_ui.failure.output_title":
+  en: "Git output"
+  es: "Salida de git"
+  gl: "Saída de git"
+  it: "Output di git"
+"telaio_git_ui.failure.pull_and_push":
+  en: "Pull and push"
+  es: "Pull y push"
+  gl: "Pull e push"
+  it: "Pull e push"
+"telaio_git_ui.failure.show_output":
+  en: "Show git output"
+  es: "Ver la salida de git"
+  gl: "Ver a saída de git"
+  it: "Mostra l'output di git"
+"telaio_git_ui.panel.all_changes":
+  en: "all the changes"
+  es: "todos los cambios"
+  gl: "todos os cambios"
+  it: "tutte le modifiche"
+"telaio_git_ui.panel.changes":
+  en: "Changes"
+  es: "Cambios"
+  gl: "Cambios"
+  it: "Modifiche"
+"telaio_git_ui.panel.collapse_all":
+  en: "Collapse all"
+  es: "Contraer todo"
+  gl: "Contraer todo"
+  it: "Comprimi tutto"
+"telaio_git_ui.panel.discard":
+  en: "Discard changes"
+  es: "Descartar cambios"
+  gl: "Descartar cambios"
+  it: "Annulla modifiche"
+"telaio_git_ui.panel.discard_all":
+  en: "Discard all changes"
+  es: "Descartar todos los cambios"
+  gl: "Descartar todos os cambios"
+  it: "Annulla tutte le modifiche"
+"telaio_git_ui.panel.expand_all":
+  en: "Expand all"
+  es: "Expandir todo"
+  gl: "Expandir todo"
+  it: "Espandi tutto"
+"telaio_git_ui.panel.group_by_folder":
+  en: "Group by folder"
+  es: "Agrupar por carpeta"
+  gl: "Agrupar por cartafol"
+  it: "Raggruppa per cartella"
+"telaio_git_ui.panel.history":
+  en: "History"
+  es: "Historial"
+  gl: "Historial"
+  it: "Cronologia"
+"telaio_git_ui.panel.partial":
+  en: "%{chosen} of %{total} changes"
+  es: "%{chosen} de %{total} cambios"
+  gl: "%{chosen} de %{total} cambios"
+  it: "%{chosen} di %{total} modifiche"
+"telaio_git_ui.panel.refresh":
+  en: "Refresh"
+  es: "Actualizar"
+  gl: "Actualizar"
+  it: "Aggiorna"
+"telaio_git_ui.panel.show_as_list":
+  en: "Show as list"
+  es: "Mostrar como lista"
+  gl: "Amosar como lista"
+  it: "Mostra come elenco"
+"telaio_git_ui.panel.show_diff":
+  en: "Show diff"
+  es: "Ver diff"
+  gl: "Ver diff"
+  it: "Mostra diff"
+"telaio_git_ui.panel.title":
+  en: "Commit"
+  es: "Commit"
+  gl: "Commit"
+  it: "Commit"
+"telaio_git_ui.panel.unversioned":
+  en: "Unversioned"
+  es: "Sin versionar"
+  gl: "Ficheiros sen versionar"
+  it: "File non versionati"
+"telaio_git_ui.push.confirm":
+  en: "Push"
+  es: "Push"
+  gl: "Push"
+  it: "Push"
+"telaio_git_ui.push.more.one":
+  en: "and %{count} more"
+  es: "y %{count} más"
+  gl: "e %{count} máis"
+  it: "e altri %{count}"
+"telaio_git_ui.push.more.other":
+  en: "and %{count} more"
+  es: "y %{count} más"
+  gl: "e %{count} máis"
+  it: "e altri %{count}"
+"telaio_git_ui.push.text.one":
+  en: "%{count} commit will be pushed to %{target}:"
+  es: "Se enviará %{count} commit a %{target}:"
+  gl: "Enviarase %{count} commit a %{target}:"
+  it: "%{count} commit sarà inviato a %{target}:"
+"telaio_git_ui.push.text.other":
+  en: "%{count} commits will be pushed to %{target}:"
+  es: "Se enviarán %{count} commits a %{target}:"
+  gl: "Enviaranse %{count} commits a %{target}:"
+  it: "%{count} commit saranno inviati a %{target}:"
+"telaio_git_ui.push.title":
+  en: "Push commits?"
+  es: "¿Hacer push de los commits?"
+  gl: "Facer push dos commits?"
+  it: "Fare push dei commit?"
+"telaio_git_ui.sync.no_remote":
+  en: "This branch has no remote to push to. Add one with git remote add."
+  es: "Esta rama no tiene un remoto al que hacer push. Añade uno con git remote add."
+  gl: "Esta rama non ten un remoto ao que facer push. Engade un con git remote add."
+  it: "Questo branch non ha un remoto su cui fare push. Aggiungine uno con git remote add."
+"telaio_git_ui.sync.pushed":
+  en: "Pushed to %{target}."
+  es: "Push a %{target} hecho."
+  gl: "Push a %{target} feito."
+  it: "Push su %{target} completato."
+"telaio_git_ui.empty.install":
+  en: "How to install Git"
+  es: "Cómo instalar Git"
+  gl: "Como instalar Git"
+  it: "Come installare Git"
+"telaio_git_ui.empty.untrusted_text":
+  en: "Another user owns this repository, as happens with a folder of WSL opened with Git for Windows, so Git refuses to work in it. Trust it only if it is yours: it is added to safe.directory in your Git configuration (%{directory})."
+  es: "Este repositorio es de otro usuario, como pasa con una carpeta de WSL abierta con Git para Windows, así que Git se niega a trabajar en él. Confía en él solo si es tuyo: se añade a safe.directory en tu configuración de Git (%{directory})."
+  gl: "Este repositorio é doutro usuario, como pasa cun cartafol de WSL aberto con Git para Windows, así que Git négase a traballar nel. Confía nel só se é teu: engádese a safe.directory na túa configuración de Git (%{directory})."
+  it: "Questo repository appartiene a un altro utente, come accade con una cartella di WSL aperta con Git per Windows, quindi Git si rifiuta di lavorarci. Consideralo attendibile solo se è tuo: viene aggiunto a safe.directory nella tua configurazione di Git (%{directory})."

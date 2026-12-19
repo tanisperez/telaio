@@ -1,6 +1,6 @@
 [package]
 name = "telaio-git-ui"
-description = "The Git integration of the apps: the commit panel's rows and selection, sync, branches and the gutter marks. From ted, for Postino"
+description = "The Git integration of the apps: the Git model, the commit panel, sync, branches and the gutter marks. From ted, for Postino"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,11 +9,17 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+async-channel = { workspace = true }
+gpui-kit = { workspace = true }
+log = { workspace = true }
+notify = { workspace = true }
 rust-i18n = { workspace = true }
 telaio-app = { path = "../telaio-app" }
+telaio-diff = { path = "../telaio-diff" }
 telaio-editor = { path = "../telaio-editor" }
 telaio-git = { path = "../telaio-git" }
 telaio-text = { path = "../telaio-text" }
+telaio-ui = { path = "../telaio-ui" }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }
