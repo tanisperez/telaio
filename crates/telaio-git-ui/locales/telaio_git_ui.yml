@@ -845,3 +845,80 @@ _version: 2
   es: "Historial"
   gl: "Historial"
   it: "Cronologia"
+
+# The branch menu (telaio #79).
+"telaio_git_ui.menu.checkout":
+  en: "Check out"
+  es: "Cambiar a esta rama"
+  gl: "Cambiar a esta rama"
+  it: "Passa a questo branch"
+"telaio_git_ui.menu.create":
+  en: "Create branch %{name} from %{from}"
+  es: "Crear la rama %{name} desde %{from}"
+  gl: "Crear a rama %{name}"
+  it: "Crea il branch %{name}"
+"telaio_git_ui.menu.empty":
+  en: "No branch or action matches."
+  es: "Ninguna rama ni acción coincide."
+  gl: "Ningunha rama nin acción coincide."
+  it: "Nessun branch o azione corrisponde."
+"telaio_git_ui.menu.fetch":
+  en: "Fetch"
+  es: "Fetch"
+  gl: "Fetch"
+  it: "Fetch"
+"telaio_git_ui.menu.hint_checkout":
+  en: "Check out"
+  es: "Cambiar"
+  gl: "Cambiar"
+  it: "Cambia"
+"telaio_git_ui.menu.hint_create":
+  en: "Create branch"
+  es: "Crear rama"
+  gl: "Crear desde a actual"
+  it: "Crea dall'attuale"
+"telaio_git_ui.menu.hint_more":
+  en: "More actions"
+  es: "Más acciones"
+  gl: "Máis accións"
+  it: "Altre azioni"
+"telaio_git_ui.menu.history":
+  en: "History"
+  es: "Historial"
+  gl: "Historial"
+  it: "Cronologia"
+"telaio_git_ui.menu.new_branch":
+  en: "New branch"
+  es: "Nueva rama"
+  gl: "Nova rama"
+  it: "Nuovo branch"
+"telaio_git_ui.menu.new_from":
+  en: "New branch from '%{name}'…"
+  es: "Nueva rama desde '%{name}'…"
+  gl: "Nova rama desde '%{name}'…"
+  it: "Nuovo branch da '%{name}'…"
+"telaio_git_ui.menu.pull":
+  en: "Pull"
+  es: "Pull"
+  gl: "Pull"
+  it: "Pull"
+"telaio_git_ui.menu.push":
+  en: "Push"
+  es: "Push"
+  gl: "Push"
+  it: "Push"
+"telaio_git_ui.menu.rename":
+  en: "Rename…"
+  es: "Renombrar…"
+  gl: "Renomear…"
+  it: "Rinomina…"
+"telaio_git_ui.menu.search":
+  en: "Search branches and actions"
+  es: "Buscar ramas y acciones"
+  gl: "Buscar ramas e accións"
+  it: "Cerca branch e azioni"
+"telaio_git_ui.menu.to_push":
+  en: "%{count} to push"
+  es: "%{count} por subir"
+  gl: "%{count} por subir"
+  it: "%{count} da inviare"

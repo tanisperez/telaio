@@ -22,6 +22,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 use gpui_kit::{App, KeyBinding, actions};
 
+pub mod branch_menu;
 pub mod branches;
 pub mod diff_view;
 pub mod gutter;
@@ -35,6 +36,7 @@ pub mod selection;
 pub mod state;
 pub mod sync;
 
+pub use branch_menu::{BranchMenu, BranchMenuShortcuts};
 pub use diff_view::DiffView;
 pub use history_view::HistoryView;
 pub use layout::HistoryLayout;
