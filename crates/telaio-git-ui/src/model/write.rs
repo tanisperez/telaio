@@ -40,7 +40,8 @@ impl GitModel {
         }));
     }
 
-    /// Runs `git init` in the folder, then discovers the new repository.
+    /// Runs `git init` in the folder, with [`GitConfig::gitignore`](super::GitConfig::gitignore),
+    /// then discovers the new repository.
     pub fn init_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(git), Some(root)) = (self.state.availability.git().cloned(), self.folder.clone())
         else {
@@ -49,8 +50,11 @@ impl GitModel {
         if !matches!(self.state.repo, RepoState::NotARepo) {
             return;
         }
+        let gitignore = self.config.gitignore;
         self.tasks.write = Some(cx.spawn_in(window, async move |this, cx| {
-            let result = cx.background_spawn(async move { git.init(&root) }).await;
+            let result = cx
+                .background_spawn(async move { init_with_gitignore(&git, &root, gitignore) })
+                .await;
             let _ = this.update_in(cx, |model, window, cx| {
                 match result {
                     Ok(()) => log::info!("initialized a git repository in the folder"),
@@ -61,6 +65,21 @@ impl GitModel {
             });
         }));
     }
+}
+
+/// `git init` in `root`, plus `gitignore` as its `.gitignore` when it is not empty and the folder
+/// has none.
+pub fn init_with_gitignore(
+    git: &telaio_git::Git,
+    root: &std::path::Path,
+    gitignore: &str,
+) -> Result<(), GitError> {
+    git.init(root)?;
+    let file = root.join(".gitignore");
+    if !gitignore.is_empty() && !file.exists() {
+        std::fs::write(&file, gitignore)?;
+    }
+    Ok(())
 }
 
 /// Shows a failed git command: its own message, verbatim, in a notification.

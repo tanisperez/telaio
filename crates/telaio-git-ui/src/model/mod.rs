@@ -25,7 +25,7 @@ mod write;
 
 pub use branches::{CheckoutChoice, CheckoutTarget};
 pub use sync::open_git_output;
-pub use write::show_error;
+pub use write::{init_with_gitignore, show_error};
 
 /// The git work in flight. Replacing a task drops the previous one, so only the latest result is
 /// applied.
@@ -70,6 +70,9 @@ pub struct GitConfig {
     /// The ends of the names of the app's secret files (Postino: `.local.env`). Empty, the app
     /// has none and the settings page shows no Security section.
     pub secret_suffixes: &'static [&'static str],
+    /// The `.gitignore` written by Initialize repository when the folder has none (Postino's),
+    /// empty for none.
+    pub gitignore: &'static str,
     /// Whether a checked secret file blocks the commit (with [`Self::secret_suffixes`]).
     pub block_secrets: bool,
 }
@@ -88,6 +91,7 @@ impl Default for GitConfig {
             auto_stash_prefix: "auto:",
             pull_mode: PullMode::FollowConfig,
             secret_suffixes: &[],
+            gitignore: "",
             block_secrets: true,
         }
     }
