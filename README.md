@@ -322,15 +322,18 @@ On top of it, the gpui side:
   the app what changed with `GitEvent`s (status, explorer marks, ignored folders, branches, `HEAD`
   moved, files written, selection).
 - `GitPanel`: the commit panel (the tree of changes with their checks, the toolbar, the empty
-  states and the commit box) over a `GitModel`.
+  states and the commit box) over a `GitModel`. A checked secret file (`GitConfig::secret_suffixes`)
+  shows a banner with Uncheck and Add to .gitignore and blocks the commit.
 - `DiffView`: the comparer of a changed file or of a commit's file, in one column or side by side
-  (telaio-diff), with a check per block for the next commit, `F7`/`Shift+F7` through the changes
+  (telaio-diff), or in the app's own mode for the files that have one (`GitHost::custom_diff_mode`
+  and `custom_diff_view`, Postino's Request view), with a check per block for the next commit, `F7`/`Shift+F7` through the changes
   and on to the next file, and `F4` to open the file.
 - `BranchMenu`: the status bar's branch menu (telaio's searchable menu): Pull, Push, Fetch, New
   branch and History, the branches by group with a submenu each, and "Create branch" from the
   search text. The app renders its `menu()` with its own trigger and passes its shortcuts.
 - `GitSettings`: the Git page of the Settings modal (the executable and what was detected, the
-  automatic fetch, the confirmations before pushing and discarding, what Ctrl+Enter does). It
+  automatic fetch, the pull strategy, the confirmations before pushing and discarding, what
+  Ctrl+Enter does, the block on secret files for an app that has them, the commit author). It
   edits the model's `GitConfig` and reports `GitSettingsEvent::Changed` for the app to save and
   `Detect` to detect git again; the app adds its own sections after `GitSettings::sections`.
 - `HistoryView`: the log with its graph, a search, a commit's message, its files and their diff;
@@ -348,9 +351,9 @@ git.update(cx, |git, cx| git.detect(cx));
 ```
 
 The app gives the model its folder (`set_folder`) and its settings (`GitConfig`: the executable,
-the automatic fetch, the confirmations, the stash prefix), and calls `telaio_git_ui::bind_keys`
-once at startup for the commit message's `Ctrl+Enter` and the comparer's keys. App rules (Postino's secret files) stay in
-the app. Strings: `crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`).
+the automatic fetch, the pull strategy, the confirmations, the stash prefix, the secret files),
+and calls `telaio_git_ui::bind_keys`
+once at startup for the commit message's `Ctrl+Enter` and the comparer's keys. Strings: `crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`).
 
 ## telaio-git
 

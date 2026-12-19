@@ -247,8 +247,11 @@ fn sync_section(
             .description(t!("telaio_git_ui.settings.confirm_push_description")),
         )
         .child(
-            LabeledRow::new(t!("telaio_git_ui.settings.pull"), pull_control(weak, config))
-                .description(t!("telaio_git_ui.settings.pull_description")),
+            LabeledRow::new(
+                t!("telaio_git_ui.settings.pull"),
+                pull_control(weak, config),
+            )
+            .description(t!("telaio_git_ui.settings.pull_description")),
         )
         .into_any_element()
 }
@@ -257,7 +260,10 @@ fn sync_section(
 fn pull_control(weak: WeakEntity<GitSettings>, config: &GitConfig) -> SegmentedControl {
     let mut control = SegmentedControl::new("settings-git-pull");
     for (mode, label) in [
-        (PullMode::FollowConfig, t!("telaio_git_ui.settings.pull_follow")),
+        (
+            PullMode::FollowConfig,
+            t!("telaio_git_ui.settings.pull_follow"),
+        ),
         (PullMode::Merge, t!("telaio_git_ui.settings.pull_merge")),
         (PullMode::Rebase, t!("telaio_git_ui.settings.pull_rebase")),
     ] {

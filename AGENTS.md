@@ -64,7 +64,7 @@ building an app with telaio are in `~/.claude/rust/RULES.md` (the author's dotfi
 - `telaio-git-ui` runs git only through `telaio-git`, and its state modules have no gpui and are
   tested without a window. `GitModel` runs every command on the background executor and tells the
   app what changed by `GitEvent`s; the views ask the app through `GitHost`, never by its type. App
-  rules (the stash prefix, the confirmations) come in `GitConfig`. Its
+  rules (the stash prefix, the confirmations, the secret files) come in `GitConfig`. Its
   strings are in `crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`, four
   languages).
 - `telaio-diff` reads no file, runs no git and has no strings: the app passes every label

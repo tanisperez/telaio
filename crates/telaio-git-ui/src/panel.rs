@@ -14,8 +14,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use telaio_ui::components::{
-    CheckState, EmptyState, GhostButton, IconButton, PrimaryButton, SecondaryButton, SectionLabel, TextArea,
-    TreeRow, TriCheckbox,
+    CheckState, EmptyState, GhostButton, IconButton, PrimaryButton, SecondaryButton, SectionLabel,
+    TextArea, TreeRow, TriCheckbox,
 };
 
 use telaio_editor::{EditorState, EditorView};
@@ -46,6 +46,14 @@ pub const ICON_SIZE: f32 = 18.0;
 /// Least width of a commit button, enough for the longest "Commit and push…" label: below twice
 /// this, the two buttons wrap onto their own rows (Postino #238).
 const COMMIT_BUTTON_MIN_WIDTH: f32 = 140.0;
+
+/// The app's own mode of the comparer for some files, next to One column and Side by side: its
+/// button's icon and tooltip (telaio #89).
+#[derive(Debug, Clone)]
+pub struct CustomDiffMode {
+    pub icon: IconName,
+    pub label: SharedString,
+}
 
 /// What only the app knows, asked by the Git views: its tabs and its Settings.
 pub trait GitHost {
@@ -102,6 +110,33 @@ pub trait GitHost {
     /// tab. Nothing by default.
     fn history_layout_changed(&self, layout: crate::HistoryLayout, cx: &mut App) {
         let _ = (layout, cx);
+    }
+
+    /// The app's own mode of the comparer for the change of `repo_path` (Postino's Request view
+    /// of a `.postino` file), `None` for a file without one. None by default.
+    fn custom_diff_mode(&self, repo_path: &str) -> Option<CustomDiffMode> {
+        let _ = repo_path;
+        None
+    }
+
+    /// The view of that mode for the change of `repo_path` in `commit`, or between `HEAD` and the
+    /// work tree when `None`. Asked when the mode shows and again after every read of the file:
+    /// the app may give the same view, brought up to date, or a new one.
+    fn custom_diff_view(
+        &self,
+        repo: &telaio_git::Repo,
+        repo_path: &str,
+        commit: Option<&str>,
+        cx: &mut App,
+    ) -> Option<AnyView> {
+        let _ = (repo, repo_path, commit, cx);
+        None
+    }
+
+    /// The comparer was switched to the app's own mode, or away from it: the app keeps it in its
+    /// settings and gives the model the new [`GitConfig`](crate::GitConfig). Nothing by default.
+    fn set_diff_custom_view(&self, on: bool, window: &mut Window, cx: &mut App) {
+        let _ = (on, window, cx);
     }
 
     /// Opens Settings on its Git category.

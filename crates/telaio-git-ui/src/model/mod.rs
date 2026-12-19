@@ -57,6 +57,9 @@ pub struct GitConfig {
     pub enter_pushes: bool,
     /// Whether the comparer shows two sides, when the window is wide enough.
     pub diff_side_by_side: bool,
+    /// Whether the comparer shows the app's own view, for the files that have one
+    /// ([`crate::GitHost::custom_diff_mode`]).
+    pub diff_custom_view: bool,
     /// The largest file the comparer colors, in bytes.
     pub highlight_max_bytes: usize,
     /// The start of the message of the stashes the app makes itself on "Stash and check out",
@@ -80,6 +83,7 @@ impl Default for GitConfig {
             confirm_discard: true,
             enter_pushes: false,
             diff_side_by_side: true,
+            diff_custom_view: false,
             highlight_max_bytes: 4 * 1024 * 1024,
             auto_stash_prefix: "auto:",
             pull_mode: PullMode::FollowConfig,

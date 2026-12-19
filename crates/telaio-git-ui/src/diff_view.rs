@@ -255,6 +255,9 @@ pub struct DiffView {
     /// The side by side comparer (telaio's), built once the files are read while the setting is
     /// on (ted #144).
     pub comparer: Option<Entity<CompareView>>,
+    /// The app's own view of the change ([`GitHost::custom_diff_view`]), built when its mode
+    /// shows and asked again after every read.
+    custom: Option<AnyView>,
     /// In one column, the check of each of the comparer's blocks of the file (see
     /// [`Loaded::keys`]), from the selection; `None` until it is asked.
     checks: Option<Vec<bool>>,
@@ -314,6 +317,7 @@ impl DiffView {
             hint_task: None,
             area_width: Rc::new(Cell::new(f32::MAX)),
             comparer: None,
+            custom: None,
             checks: None,
             commit: None,
             embedded: false,
@@ -363,6 +367,7 @@ impl DiffView {
             self.lines = None;
             // Its labels name the commit, and its grammar the file.
             self.comparer = None;
+            self.custom = None;
         }
         self.commit = Some(oid);
         self.focus_pending = !self.embedded;
@@ -439,13 +444,44 @@ impl DiffView {
         }
     }
 
+    /// Whether the app's own view shows: its setting is on and the file has one.
+    fn custom_shown(&self, cx: &App) -> bool {
+        self.git
+            .upgrade()
+            .is_some_and(|git| git.read(cx).config().diff_custom_view)
+            && self.host.custom_diff_mode(&self.repo_path).is_some()
+    }
+
+    /// Asks the app for its own view of the change.
+    fn build_custom(&self, cx: &mut App) -> Option<AnyView> {
+        self.host
+            .custom_diff_view(&self.repo, &self.repo_path, self.commit.as_deref(), cx)
+    }
+
+    /// Shows the app's own view, remembered in the settings.
+    fn set_custom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        let diff = cx.weak_entity();
+        window.defer(cx, move |window, cx| {
+            host.set_diff_custom_view(true, window, cx);
+            let _ = diff.update(cx, |_, cx| cx.notify());
+        });
+    }
+
     /// Shows the diff side by side or in one column, remembered in the settings.
     fn set_side_by_side(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         // After this update: applying the settings reads every document, this one too, and
         // reading a view while it is being updated panics.
         let host = self.host.clone();
         let diff = cx.weak_entity();
+        let leave_custom = self
+            .git
+            .upgrade()
+            .is_some_and(|git| git.read(cx).config().diff_custom_view);
         window.defer(cx, move |window, cx| {
+            if leave_custom {
+                host.set_diff_custom_view(false, window, cx);
+            }
             host.set_diff_side_by_side(on, window, cx);
             let _ = diff.update(cx, |diff, cx| {
                 // The comparer is fed by the reads; one made while it was off brings it up to
@@ -603,6 +639,9 @@ impl DiffView {
                     error.to_string()
                 }));
                 view.update_comparer(cx);
+                if view.custom.is_some() {
+                    view.custom = view.build_custom(cx);
+                }
                 view.sync_checks(cx);
                 let count = view.block_count(cx);
                 if fresh {
@@ -764,8 +803,9 @@ impl DiffView {
         let mono = cx.theme().mono_font_family.clone();
         // Inside the history the buttons are icons: the file's name needs the room.
         let full = !self.embedded && header_fit(self.area_width.get()) == HeaderFit::Full;
+        // The app's own view has no blocks to step through.
         let navigation = summary
-            .filter(|(_, _, blocks)| *blocks > 0)
+            .filter(|(_, _, blocks)| *blocks > 0 && !self.custom_shown(cx))
             .map(|(_, _, blocks)| self.render_navigation(blocks, full, palette, cx));
         let read_only = self.commit.as_ref().map(|oid| {
             div()
@@ -881,19 +921,23 @@ impl DiffView {
             .children(open_file)
     }
 
-    /// In one column or side by side (ted #126): two icons in one bordered box, the chosen one lit.
-    /// Only where the tab is wide enough for two sides.
+    /// In one column or side by side (ted #126), and the app's own mode for a file that has one
+    /// (telaio #89): icons in one bordered box, the chosen one lit. Side by side only where the
+    /// tab is wide enough for two sides.
     fn render_layout_toggle(
         &self,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.area_width.get() < self.side_min_width()
+        let custom_mode = self.host.custom_diff_mode(&self.repo_path);
+        let wide = self.area_width.get() >= self.side_min_width();
+        if !(wide || custom_mode.is_some())
             || !matches!(&self.loaded, Some(Ok(loaded)) if !loaded.diff.lines.is_empty())
         {
             return None;
         }
-        let side = self.side_active(cx);
+        let custom = self.custom_shown(cx);
+        let side = !custom && self.side_active(cx);
         let option = |id: &'static str,
                       icon: IconName,
                       tooltip: String,
@@ -913,10 +957,12 @@ impl DiffView {
                 .when(on, |button| button.bg(palette.accent_subtle))
                 .icon(Icon::new(icon).size(px(14.0)))
                 .tooltip(tooltip)
-                .on_click(cx.listener(move |view, _, window, cx| {
-                    view.set_side_by_side(id == "diff-side-by-side", window, cx)
+                .on_click(cx.listener(move |view, _, window, cx| match id {
+                    "diff-custom" => view.set_custom(window, cx),
+                    _ => view.set_side_by_side(id == "diff-side-by-side", window, cx),
                 }))
         };
+        let divider = || div().w(px(1.0)).h(px(26.0)).bg(palette.border_strong);
         Some(
             h_flex()
                 .flex_none()
@@ -928,17 +974,27 @@ impl DiffView {
                     "diff-inline",
                     IconName::Rows2,
                     t!("telaio_git_ui.diff.inline").into_owned(),
-                    !side,
+                    !side && !custom,
                     cx,
                 ))
-                .child(div().w(px(1.0)).h(px(26.0)).bg(palette.border_strong))
-                .child(option(
-                    "diff-side-by-side",
-                    IconName::Columns2,
-                    t!("telaio_git_ui.diff.side_by_side").into_owned(),
-                    side,
-                    cx,
-                ))
+                .when(wide, |toggle| {
+                    toggle.child(divider()).child(option(
+                        "diff-side-by-side",
+                        IconName::Columns2,
+                        t!("telaio_git_ui.diff.side_by_side").into_owned(),
+                        side,
+                        cx,
+                    ))
+                })
+                .when_some(custom_mode, |toggle, mode| {
+                    toggle.child(divider()).child(option(
+                        "diff-custom",
+                        mode.icon,
+                        mode.label.to_string(),
+                        custom,
+                        cx,
+                    ))
+                })
                 .into_any_element(),
         )
     }
@@ -1089,10 +1145,18 @@ impl Render for DiffView {
         let comparing = matches!(&self.loaded, Some(Ok(loaded))
             if !loaded.diff.binary && !loaded.diff.lines.is_empty())
             && self.comparer_shown(cx).is_some();
-        let body = if comparing {
-            self.render_comparer(cx)
+        let custom = if self.custom_shown(cx) {
+            if self.custom.is_none() {
+                self.custom = self.build_custom(cx);
+            }
+            self.custom.clone()
         } else {
-            self.render_lines(window, cx)
+            None
+        };
+        let body = match custom {
+            Some(custom) => div().flex_1().min_h_0().child(custom).into_any_element(),
+            None if comparing => self.render_comparer(cx),
+            None => self.render_lines(window, cx),
         };
         if std::mem::take(&mut self.focus_pending) {
             self.focus.focus(window, cx);

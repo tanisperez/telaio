@@ -30,7 +30,12 @@ impl GitModel {
 
     /// "Add to .gitignore" of the secrets banner: adds each of `paths` (repository relative) to
     /// the root `.gitignore` and unchecks it.
-    pub fn ignore_files(&mut self, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn ignore_files(
+        &mut self,
+        paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(repo) = self.state.repo().cloned() else {
             return;
         };
