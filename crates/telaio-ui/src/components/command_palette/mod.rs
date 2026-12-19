@@ -1,5 +1,7 @@
 //! [`CommandPalette`]: the palette at the top of the window (`Ctrl K`), with a search field, groups
-//! of rows ranked as the user types, and the keys to move, open and close at the bottom.
+//! of rows ranked as the user types, and the keys to move, open and close at the bottom. A palette
+//! with modes (`@` for symbols, say) gives its own keys and a note for each with
+//! [`CommandPalette::hints_with`], so there is always one bar of hints.
 //!
 //! Built on gpui-kit's `Command`, with its own matching turned off (`filterable(false)`): the app
 //! ranks its rows with [`fuzzy`] and hands them over already grouped. [`CommandPalette::open`]
@@ -86,12 +88,56 @@ impl PaletteHandles {
 
 type QueryHandler = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 type CloseHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+type HintsHandler = Rc<dyn Fn(&PaletteHandles, &App) -> PaletteHints>;
+
+/// What the hints bar at the bottom of a palette shows: keys with what they do and, at its right,
+/// an optional note that is not a key (how many files are indexed, say).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PaletteHints {
+    /// Each key, as written on its keycap, and what it does.
+    pub keys: Vec<(SharedString, SharedString)>,
+    /// A plain text at the right end of the bar.
+    pub note: Option<SharedString>,
+}
+
+impl PaletteHints {
+    /// The keys of a plain palette: arrows to navigate, Enter to open, Escape to close.
+    pub fn standard() -> Self {
+        Self::new([
+            ("↑↓", t!("telaio.hints.navigate")),
+            ("↵", t!("telaio.hints.open")),
+            ("Esc", t!("telaio.hints.close")),
+        ])
+    }
+
+    /// The given keys, with no note.
+    pub fn new<K, L>(keys: impl IntoIterator<Item = (K, L)>) -> Self
+    where
+        K: Into<SharedString>,
+        L: Into<SharedString>,
+    {
+        Self {
+            keys: keys
+                .into_iter()
+                .map(|(key, label)| (key.into(), label.into()))
+                .collect(),
+            note: None,
+        }
+    }
+
+    /// Adds `note` at the right end of the bar.
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+}
 
 /// A command palette to open. See the module documentation.
 pub struct CommandPalette {
     placeholder: SharedString,
     query: String,
     hints: bool,
+    hints_with: Option<HintsHandler>,
     on_query: Option<QueryHandler>,
     on_close: Option<CloseHandler>,
 }
@@ -103,6 +149,7 @@ impl CommandPalette {
             placeholder: placeholder.into(),
             query: String::new(),
             hints: true,
+            hints_with: None,
             on_query: None,
             on_close: None,
         }
@@ -117,6 +164,16 @@ impl CommandPalette {
     /// Whether the bar with the keys to move, open and close shows at the bottom. On by default.
     pub fn hints(mut self, hints: bool) -> Self {
         self.hints = hints;
+        self
+    }
+
+    /// What the hints bar shows, asked on every repaint: the keys and note of the mode the query
+    /// is in. Without it the bar shows [`PaletteHints::standard`].
+    pub fn hints_with(
+        mut self,
+        hints: impl Fn(&PaletteHandles, &App) -> PaletteHints + 'static,
+    ) -> Self {
+        self.hints_with = Some(Rc::new(hints));
         self
     }
 
@@ -182,11 +239,13 @@ impl CommandPalette {
         });
         let render = Rc::new(render);
         let on_close = self.on_close.clone();
+        let hints_with = self.hints_with.clone();
         let dialog_handles = handles.clone();
         window.open_dialog(cx, move |dialog, window, _cx| {
             // Owned by the dialog, so it ends with it.
             let _ = &subscription;
             let render = render.clone();
+            let hints_with = hints_with.clone();
             let handles = dialog_handles.clone();
             // Top anchored, as every well known palette, not centered as Settings.
             let dialog = framed_dialog(
@@ -211,14 +270,15 @@ impl CommandPalette {
                                 .child(render(&handles, window, cx)),
                         )
                         .when(handles.hints, |column| {
-                            column.child(modal_hints(
-                                [
-                                    ("↑↓", t!("telaio.hints.navigate")),
-                                    ("↵", t!("telaio.hints.open")),
-                                    ("Esc", t!("telaio.hints.close")),
-                                ],
-                                cx,
-                            ))
+                            let hints = match &hints_with {
+                                Some(hints_with) => hints_with(&handles, cx),
+                                None => PaletteHints::standard(),
+                            };
+                            column.child(
+                                modal_hints(hints.keys, cx).when_some(hints.note, |bar, note| {
+                                    bar.child(div().ml_auto().child(note))
+                                }),
+                            )
                         })
                         .into_any_element()
                 },
@@ -366,4 +426,20 @@ pub fn highlighted_with(text: &str, positions: &[usize], color: Hsla) -> AnyElem
     StyledText::new(text.to_string())
         .with_highlights(runs)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PaletteHints;
+
+    #[test]
+    fn hints_keep_their_keys_in_order_and_the_note() {
+        let hints = PaletteHints::new([("↑↓", "browse"), ("↵", "go")]).note("12 files");
+        assert_eq!(hints.keys.len(), 2);
+        assert_eq!(hints.keys[0].0.as_ref(), "↑↓");
+        assert_eq!(hints.keys[1].1.as_ref(), "go");
+        assert_eq!(hints.note.as_deref(), Some("12 files"));
+        assert_eq!(PaletteHints::standard().keys.len(), 3);
+        assert_eq!(PaletteHints::standard().note, None);
+    }
 }

@@ -1,5 +1,6 @@
-//! [`NumberStepper`]: a minus button, a monospace readout and a plus button, as the font size
-//! stepper of Postino's and Vano's Settings.
+//! [`NumberStepper`]: a minus button, a monospace readout and a plus button in one bordered box,
+//! split by vertical lines like a segmented control, as the font size stepper of the apps'
+//! Settings (telaio #90).
 //!
 //! The caller owns the value: the stepper renders it and calls `on_change` with the next one.
 //! The stepping logic is in plain functions ([`step_value`], [`step_decimals`],
@@ -15,7 +16,7 @@ use gpui_kit::*;
 
 use super::buttons::DISABLED_OPACITY;
 use crate::PaletteExt;
-use crate::metrics::{CONTROL_HEIGHT, RADIUS_MD, STEPPER_GAP, STEPPER_READOUT_WIDTH};
+use crate::metrics::{CONTROL_HEIGHT, RADIUS_MD, STEPPER_READOUT_WIDTH};
 
 /// A boxed change handler, factored out because clippy's `type_complexity` flags the inline form.
 type ChangeHandler = Rc<dyn Fn(f32, &mut Window, &mut App)>;
@@ -144,32 +145,50 @@ pub fn shown_decimals(value: f32, step: f32) -> usize {
         .unwrap_or_else(|| step_decimals(step))
 }
 
-/// One `-` or `+` square button, dimmed and inert when `disabled`.
+/// Which end of the box a button sits at, for the corner it rounds.
+#[derive(Clone, Copy)]
+enum Side {
+    Left,
+    Right,
+}
+
+/// One `-` or `+` square cell inside the box, dimmed and inert when `disabled`. It has no border
+/// of its own: the box draws the outline and the readout the two lines between the cells. Its
+/// hover fill rounds the box's outer corner on its side, one pixel inside the border.
 fn stepper_button(
     id: impl Into<ElementId>,
     icon: IconName,
+    side: Side,
     disabled: bool,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
     let palette = cx.palette();
-    div()
+    let radius = px(RADIUS_MD - 2.0);
+    let button = div()
         .id(id)
-        .size(px(CONTROL_HEIGHT))
+        .w(px(CONTROL_HEIGHT))
+        .h_full()
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(RADIUS_MD - 1.0))
-        .border_1()
-        .border_color(palette.border_strong)
-        .bg(palette.raised)
-        .child(Icon::new(icon).small())
+        .text_color(palette.fg_muted)
+        .child(Icon::new(icon).small());
+    let button = match side {
+        Side::Left => button.rounded_l(radius),
+        Side::Right => button.rounded_r(radius),
+    };
+    button
         .when(disabled, |button| button.opacity(DISABLED_OPACITY))
         .when(!disabled, |button| {
             button
                 .cursor_pointer()
-                .hover(|style| style.bg(palette.hover_over(palette.raised)))
+                .hover(|style| {
+                    style
+                        .bg(palette.hover_over(palette.raised))
+                        .text_color(palette.fg)
+                })
                 .active(|style| style.bg(palette.pressed_over(palette.raised)))
                 .on_click(move |_, window, cx| on_click(window, cx))
         })
@@ -181,12 +200,14 @@ impl RenderOnce for NumberStepper {
         let mono_font = cx.theme().mono_font_family.clone();
         let at_min = self.value <= self.min;
         let at_max = self.value >= self.max;
-        let button = |suffix: &'static str, icon, delta: f32, disabled| {
+        let palette = cx.palette();
+        let button = |suffix: &'static str, icon, side, delta: f32, disabled| {
             let handler = self.on_change.clone();
             let (value, step, min, max) = (self.value, self.step, self.min, self.max);
             stepper_button(
                 (self.id.clone(), suffix),
                 icon,
+                side,
                 disabled,
                 move |window, cx| {
                     if let Some(handler) = &handler {
@@ -197,18 +218,43 @@ impl RenderOnce for NumberStepper {
             )
         };
 
+        // The same box as a `SearchableSelect`: height, border, radius and fill, so the two line
+        // up in a Settings row.
         h_flex()
-            .items_center()
-            .gap(px(STEPPER_GAP))
-            .child(button("minus", IconName::Minus, -self.step, at_min))
+            .flex_none()
+            .h(px(CONTROL_HEIGHT))
+            .items_stretch()
+            .rounded(px(RADIUS_MD - 1.0))
+            .border_1()
+            .border_color(palette.border_strong)
+            .bg(palette.raised)
+            .child(button(
+                "minus",
+                IconName::Minus,
+                Side::Left,
+                -self.step,
+                at_min,
+            ))
             .child(
                 div()
                     .w(px(STEPPER_READOUT_WIDTH))
-                    .text_center()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_l_1()
+                    .border_r_1()
+                    .border_color(palette.border_strong)
                     .font_family(mono_font)
+                    .text_color(palette.fg)
                     .child(readout),
             )
-            .child(button("plus", IconName::Plus, self.step, at_max))
+            .child(button(
+                "plus",
+                IconName::Plus,
+                Side::Right,
+                self.step,
+                at_max,
+            ))
     }
 }
 

@@ -469,20 +469,28 @@ const PALETTE_ACTIONS: [(gpui_kit::assets::IconName, &str, Option<&str>); 4] = [
     ),
 ];
 
-/// Opens a `CommandPalette` with a group of files and one of actions, ranked with `fuzzy`. A
-/// confirmed row only closes it.
+/// Opens a `CommandPalette` with a group of files and one of actions, ranked with `fuzzy`, and a
+/// hints bar of its own for `@`. A confirmed row only closes it.
 fn open_palette_demo(window: &mut Window, cx: &mut App) {
     use gpui_kit::component::command::{CommandGroup, CommandItem};
     use telaio_ui::components::command_palette::fuzzy;
     use telaio_ui::components::{
-        CommandPalette, highlighted, icon_leading, palette_list, palette_row,
+        CommandPalette, PaletteHints, highlighted, icon_leading, palette_list, palette_row,
     };
 
     let labels: Vec<String> = PALETTE_ACTIONS
         .iter()
         .map(|(_, label, _)| label.to_string())
         .collect();
-    CommandPalette::new("Search files and actions").open(window, cx, move |handles, _, cx| {
+    // A query starting with `@` is a mode of its own, with its keys and a note in the hints bar.
+    let palette = CommandPalette::new("Search files and actions").hints_with(|handles, cx| {
+        match handles.query(cx).starts_with('@') {
+            true => PaletteHints::new([("↑↓", "browse"), ("↵", "go"), ("Esc", "back")])
+                .note("Delete the @ to search files"),
+            false => PaletteHints::standard().note(format!("{} files", PALETTE_FILES.len())),
+        }
+    });
+    palette.open(window, cx, move |handles, _, cx| {
         let query = handles.query(cx);
         let files: Vec<fuzzy::Match> = if query.trim().is_empty() {
             (0..PALETTE_FILES.len())

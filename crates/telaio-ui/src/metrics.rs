@@ -235,9 +235,7 @@ pub const CHART_LABEL_GAP: f32 = 5.0;
 pub const CHART_DOT_SIZE: f32 = 9.0;
 
 /// Width of a `NumberStepper`'s readout, wide enough for "12.5 px" in the mono font.
-pub const STEPPER_READOUT_WIDTH: f32 = 64.0;
-/// Gap between a `NumberStepper`'s buttons and its readout.
-pub const STEPPER_GAP: f32 = 8.0;
+pub const STEPPER_READOUT_WIDTH: f32 = 72.0;
 
 /// Width of a `SearchableSelect` box.
 pub const SELECT_WIDTH: f32 = 220.0;

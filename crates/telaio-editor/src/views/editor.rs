@@ -388,6 +388,53 @@ pub struct EditorDisplay {
     pub cursor_shape: CursorShape,
     /// Whether the cursor blinks (ted #195).
     pub cursor_blink: bool,
+    /// The height of each line, in proportion to the font size (ted #208).
+    pub line_height: LineHeight,
+}
+
+/// The height of a line of the editor, in proportion to the monospace font size (ted #208).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineHeight {
+    /// 1.4 times the font size.
+    Compact,
+    /// 1.6 times the font size, the editor's height before there was a choice.
+    #[default]
+    Normal,
+    /// 1.8 times the font size.
+    Relaxed,
+}
+
+impl LineHeight {
+    /// Every choice, in the order a Settings control shows them.
+    pub const ALL: [LineHeight; 3] = [LineHeight::Compact, LineHeight::Normal, LineHeight::Relaxed];
+
+    /// How many times the font size a line is high.
+    pub fn factor(self) -> f32 {
+        match self {
+            LineHeight::Compact => 1.4,
+            LineHeight::Normal => 1.6,
+            LineHeight::Relaxed => 1.8,
+        }
+    }
+
+    /// The name of the choice in `settings.toml`: `compact`, `normal` or `relaxed`.
+    pub fn key(self) -> &'static str {
+        match self {
+            LineHeight::Compact => "compact",
+            LineHeight::Normal => "normal",
+            LineHeight::Relaxed => "relaxed",
+        }
+    }
+
+    /// The choice named `key` in `settings.toml`, `None` for an unknown name.
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|choice| choice.key() == key)
+    }
+
+    /// The height of a line of text at `font_size`, rounded to whole pixels.
+    pub fn of(self, font_size: Pixels) -> Pixels {
+        (font_size * self.factor()).round()
+    }
 }
 
 /// The shape of the cursor, as in terminals (ted #195).
@@ -450,6 +497,7 @@ impl Default for EditorDisplay {
             vim: false,
             cursor_shape: CursorShape::Bar,
             cursor_blink: false,
+            line_height: LineHeight::Normal,
         }
     }
 }
@@ -1921,7 +1969,8 @@ impl Element for EditorElement {
         let font = font(theme.mono_font_family.clone());
         let font_size = theme.mono_font_size;
         let palette = cx.palette();
-        let line_height = (font_size * 1.6).round();
+        let display = self.editor.read(cx).display(cx);
+        let line_height = display.line_height.of(font_size);
         let text_system = window.text_system().clone();
         let font_id = text_system.resolve_font(&font);
         let char_width = text_system
@@ -1932,7 +1981,6 @@ impl Element for EditorElement {
         // Gutter: as many digits as the last line number, at least two. Without line numbers,
         // only its right padding stays, so the text does not touch the edge.
         let started = std::time::Instant::now();
-        let display = self.editor.read(cx).display(cx);
         let gutter_width = if display.line_numbers {
             let gutter_lines = self.editor.read(cx).state.gutter_lines();
             let digits = gutter_lines.to_string().len().max(2) as f32;
@@ -3710,5 +3758,22 @@ mod tests {
             assert_eq!(item.is_checked(), wrap);
             assert!(!item.is_disabled());
         }
+    }
+
+    #[test]
+    fn line_height_keys_round_trip() {
+        for choice in super::LineHeight::ALL {
+            assert_eq!(super::LineHeight::from_key(choice.key()), Some(choice));
+        }
+        assert_eq!(super::LineHeight::from_key("tall"), None);
+        assert_eq!(super::LineHeight::default(), super::LineHeight::Normal);
+    }
+
+    #[test]
+    fn line_height_rounds_to_whole_pixels() {
+        use gpui_kit::px;
+        assert_eq!(super::LineHeight::Normal.of(px(12.5)), px(20.0));
+        assert_eq!(super::LineHeight::Compact.of(px(12.5)), px(18.0));
+        assert_eq!(super::LineHeight::Relaxed.of(px(12.5)), px(23.0));
     }
 }

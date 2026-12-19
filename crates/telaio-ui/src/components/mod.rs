@@ -56,7 +56,8 @@ pub use chip::Chip;
 pub use close_button::CloseButton;
 pub use code_editor::CodeEditor;
 pub use command_palette::{
-    CommandPalette, PaletteHandles, highlighted, icon_leading, palette_list, palette_row,
+    CommandPalette, PaletteHandles, PaletteHints, highlighted, icon_leading, palette_list,
+    palette_row,
 };
 pub use control_halo::{
     LabelledControl, checkbox_halo, labelled_checkbox, labelled_radio, radio_halo,
