@@ -54,6 +54,26 @@ pub fn header_with_logo(
     logo: AnyElement,
 ) -> AnyElement {
     let notes_url = identity.release_notes_url();
+    header_with_notes(
+        identity,
+        platform,
+        palette,
+        mono_font_family,
+        logo,
+        move |_, cx| cx.open_url(&notes_url),
+    )
+}
+
+/// [`header_with_logo`] whose release notes button runs `on_release_notes` instead of opening
+/// the tag on GitHub: an app with a What's new tab opens it there.
+pub fn header_with_notes(
+    identity: &AppIdentity,
+    platform: &str,
+    palette: &Palette,
+    mono_font_family: &SharedString,
+    logo: AnyElement,
+    on_release_notes: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
     let repository = identity.repository;
     h_flex()
         .items_center()
@@ -115,7 +135,7 @@ pub fn header_with_logo(
                         t!("telaio_app.about.release_notes"),
                     )
                     .icon(Icon::new(gpui_kit::assets::IconName::FileText))
-                    .on_click(move |_, _, cx| cx.open_url(&notes_url)),
+                    .on_click(move |_, window, cx| on_release_notes(window, cx)),
                 )
                 .child(
                     SecondaryButton::new("about-github", "GitHub")
