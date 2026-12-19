@@ -7298,15 +7298,18 @@ name = "telaio-git-ui"
 version = "0.48.0"
 dependencies = [
  "async-channel",
+ "chrono",
  "gpui-kit",
  "log",
  "notify 8.2.2",
  "pretty_assertions",
  "rust-i18n",
+ "serde",
  "telaio-app",
  "telaio-diff",
  "telaio-editor",
  "telaio-git",
+ "telaio-syntax",
  "telaio-text",
  "telaio-ui",
 ]
@@ -7345,10 +7348,13 @@ name = "telaio-text"
 version = "0.48.0"
 dependencies = [
  "fastrand",
+ "log",
  "pretty_assertions",
  "regex",
  "regex-syntax",
  "ropey",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

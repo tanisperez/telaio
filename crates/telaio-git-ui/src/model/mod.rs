@@ -55,6 +55,10 @@ pub struct GitConfig {
     pub confirm_discard: bool,
     /// Whether Ctrl+Enter in the commit message commits and pushes, instead of only committing.
     pub enter_pushes: bool,
+    /// Whether the comparer shows two sides, when the window is wide enough.
+    pub diff_side_by_side: bool,
+    /// The largest file the comparer colors, in bytes.
+    pub highlight_max_bytes: usize,
     /// The start of the message of the stashes the app makes itself on "Stash and check out",
     /// followed by the branch name. Tells them apart from the user's own stashes.
     pub auto_stash_prefix: &'static str,
@@ -68,6 +72,8 @@ impl Default for GitConfig {
             confirm_push: true,
             confirm_discard: true,
             enter_pushes: false,
+            diff_side_by_side: true,
+            highlight_max_bytes: 4 * 1024 * 1024,
             auto_stash_prefix: "auto:",
         }
     }
@@ -109,6 +115,8 @@ pub struct GitModel {
     pub commit_input: Entity<TextareaState>,
     /// The choice of the checkout dialog while it is open.
     pub checkout_choice: CheckoutChoice,
+    /// Where the comparer's two sides meet, kept while the app runs for the next comparer.
+    pub diff_split: Option<f32>,
 }
 
 impl EventEmitter<GitEvent> for GitModel {}
@@ -134,6 +142,7 @@ impl GitModel {
             tasks: GitTasks::default(),
             commit_input,
             checkout_choice: CheckoutChoice::default(),
+            diff_split: None,
         }
     }
 

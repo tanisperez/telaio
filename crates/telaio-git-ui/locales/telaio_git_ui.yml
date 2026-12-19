@@ -563,3 +563,285 @@ _version: 2
   es: "Este repositorio es de otro usuario, como pasa con una carpeta de WSL abierta con Git para Windows, así que Git se niega a trabajar en él. Confía en él solo si es tuyo: se añade a safe.directory en tu configuración de Git (%{directory})."
   gl: "Este repositorio é doutro usuario, como pasa cun cartafol de WSL aberto con Git para Windows, así que Git négase a traballar nel. Confía nel só se é teu: engádese a safe.directory na túa configuración de Git (%{directory})."
   it: "Questo repository appartiene a un altro utente, come accade con una cartella di WSL aperta con Git per Windows, quindi Git si rifiuta di lavorarci. Consideralo attendibile solo se è tuo: viene aggiunto a safe.directory nella tua configurazione di Git (%{directory})."
+
+# The comparer and the history (telaio #78).
+"telaio_git_ui.diff.binary":
+  en: "Binary file: no text diff"
+  es: "Archivo binario: sin diff de texto"
+  gl: "Ficheiro binario: sen diff de texto"
+  it: "File binario: nessun diff di testo"
+"telaio_git_ui.diff.blocks.one":
+  en: "%{count} change"
+  es: "%{count} cambio"
+  gl: "%{count} cambio"
+  it: "%{count} modifica"
+"telaio_git_ui.diff.blocks.other":
+  en: "%{count} changes"
+  es: "%{count} cambios"
+  gl: "%{count} cambios"
+  it: "%{count} modifiche"
+"telaio_git_ui.diff.commit_read_only":
+  en: "%{oid} · Read only"
+  es: "%{oid} · Solo lectura"
+  gl: "%{oid} · Só lectura"
+  it: "%{oid} · Sola lettura"
+"telaio_git_ui.diff.commit_side":
+  en: "The commit, read only"
+  es: "El commit, solo lectura"
+  gl: "O commit, só lectura"
+  it: "Il commit, sola lettura"
+"telaio_git_ui.diff.editable":
+  en: "editable, Ctrl+S saves"
+  es: "editable, Ctrl+S guarda"
+  gl: "editable, Ctrl+S garda"
+  it: "modificabile, Ctrl+S salva"
+"telaio_git_ui.diff.error":
+  en: "The diff could not be read"
+  es: "No se pudo leer el diff"
+  gl: "Non se puido ler o diff"
+  it: "Impossibile leggere il diff"
+"telaio_git_ui.diff.file_position":
+  en: "File %{current} of %{total}"
+  es: "Archivo %{current} de %{total}"
+  gl: "Ficheiro %{current} de %{total}"
+  it: "File %{current} di %{total}"
+"telaio_git_ui.diff.head_detail":
+  en: "%{hash} · read only"
+  es: "%{hash} · solo lectura"
+  gl: "%{hash} · só lectura"
+  it: "%{hash} · sola lettura"
+"telaio_git_ui.diff.hint_next":
+  en: "Press F7 again to go to the next file"
+  es: "Pulsa F7 otra vez para ir al siguiente archivo"
+  gl: "Preme F7 outra vez para ir ao seguinte ficheiro"
+  it: "Premi di nuovo F7 per passare al file successivo"
+"telaio_git_ui.diff.hint_previous":
+  en: "Press Shift+F7 again to go to the previous file"
+  es: "Pulsa Shift+F7 otra vez para ir al archivo anterior"
+  gl: "Preme Shift+F7 outra vez para ir ao ficheiro anterior"
+  it: "Premi di nuovo Shift+F7 per tornare al file precedente"
+"telaio_git_ui.diff.in_commit":
+  en: "In the commit:"
+  es: "En el commit:"
+  gl: "No commit:"
+  it: "Nel commit:"
+"telaio_git_ui.diff.inline":
+  en: "In one column"
+  es: "En una columna"
+  gl: "Nunha columna"
+  it: "In una colonna"
+"telaio_git_ui.diff.next":
+  en: "Next"
+  es: "Siguiente"
+  gl: "Seguinte"
+  it: "Succ."
+"telaio_git_ui.diff.next_tooltip":
+  en: "Next change"
+  es: "Cambio siguiente"
+  gl: "Cambio seguinte"
+  it: "Modifica successiva"
+"telaio_git_ui.diff.no_changes":
+  en: "No changes against the last commit"
+  es: "Sin cambios respecto al último commit"
+  gl: "Sen cambios respecto ao último commit"
+  it: "Nessuna modifica rispetto all'ultimo commit"
+"telaio_git_ui.diff.of":
+  en: "%{chosen} of %{total}"
+  es: "%{chosen} de %{total}"
+  gl: "%{chosen} de %{total}"
+  it: "%{chosen} di %{total}"
+"telaio_git_ui.diff.open_file":
+  en: "Open file"
+  es: "Abrir archivo"
+  gl: "Abrir ficheiro"
+  it: "Apri file"
+"telaio_git_ui.diff.open_tab":
+  en: "Open in a tab"
+  es: "Abrir en pestaña"
+  gl: "Abrir nunha lapela"
+  it: "Apri in una scheda"
+"telaio_git_ui.diff.parent_side":
+  en: "Before the commit"
+  es: "Antes del commit"
+  gl: "Antes do commit"
+  it: "Prima del commit"
+"telaio_git_ui.diff.position":
+  en: "%{current} of %{total} changes"
+  es: "%{current} de %{total} cambios"
+  gl: "%{current} de %{total} cambios"
+  it: "%{current} di %{total} modifiche"
+"telaio_git_ui.diff.position_one":
+  en: "%{current} of %{total} change"
+  es: "%{current} de %{total} cambio"
+  gl: "%{current} de %{total} cambio"
+  it: "%{current} di %{total} modifica"
+"telaio_git_ui.diff.position_short":
+  en: "%{current}/%{total}"
+  es: "%{current}/%{total}"
+  gl: "%{current}/%{total}"
+  it: "%{current}/%{total}"
+"telaio_git_ui.diff.previous":
+  en: "Previous"
+  es: "Anterior"
+  gl: "Anterior"
+  it: "Precedente"
+"telaio_git_ui.diff.previous_tooltip":
+  en: "Previous change"
+  es: "Cambio anterior"
+  gl: "Cambio anterior"
+  it: "Modifica precedente"
+"telaio_git_ui.diff.read_only":
+  en: "read only"
+  es: "solo lectura"
+  gl: "só lectura"
+  it: "sola lettura"
+"telaio_git_ui.diff.read_only_side":
+  en: "read only"
+  es: "solo lectura"
+  gl: "só lectura"
+  it: "sola lettura"
+"telaio_git_ui.diff.revert":
+  en: "Revert"
+  es: "Revertir"
+  gl: "Reverter"
+  it: "Ripristina"
+"telaio_git_ui.diff.revert_block":
+  en: "Revert this change"
+  es: "Revertir este cambio"
+  gl: "Reverter este cambio"
+  it: "Ripristina questa modifica"
+"telaio_git_ui.diff.revert_text":
+  en: "The lines go back to the last commit. This cannot be undone."
+  es: "Las líneas vuelven a como estaban en el último commit. No se puede deshacer."
+  gl: "As liñas volven a como estaban no último commit. Non se pode desfacer."
+  it: "Le righe tornano come erano nell'ultimo commit. Non si può annullare."
+"telaio_git_ui.diff.revert_title":
+  en: "Revert this change?"
+  es: "¿Revertir este cambio?"
+  gl: "Reverter este cambio?"
+  it: "Ripristinare questa modifica?"
+"telaio_git_ui.diff.side_by_side":
+  en: "Side by side"
+  es: "Lado a lado"
+  gl: "Lado a lado"
+  it: "Affiancato"
+"telaio_git_ui.diff.tab":
+  en: "%{name} (changes)"
+  es: "%{name} (cambios)"
+  gl: "%{name} (cambios)"
+  it: "%{name} (modifiche)"
+"telaio_git_ui.diff.tab_commit":
+  en: "%{name} @ %{oid}"
+  es: "%{name} @ %{oid}"
+  gl: "%{name} @ %{oid}"
+  it: "%{name} @ %{oid}"
+"telaio_git_ui.diff.unsaved":
+  en: "unsaved changes, Ctrl+S saves"
+  es: "cambios sin guardar, Ctrl+S guarda"
+  gl: "cambios sen gardar, Ctrl+S garda"
+  it: "modifiche non salvate, Ctrl+S salva"
+"telaio_git_ui.diff.work_side":
+  en: "Working tree"
+  es: "Copia de trabajo"
+  gl: "Árbore de traballo"
+  it: "Albero di lavoro"
+"telaio_git_ui.log.author":
+  en: "Author"
+  es: "Autor"
+  gl: "Autor"
+  it: "Autore"
+"telaio_git_ui.log.col_author":
+  en: "Author"
+  es: "Autor"
+  gl: "Autor"
+  it: "Autore"
+"telaio_git_ui.log.col_date":
+  en: "Date"
+  es: "Fecha"
+  gl: "Data"
+  it: "Data"
+"telaio_git_ui.log.col_id":
+  en: "Id"
+  es: "Id"
+  gl: "Id"
+  it: "Id"
+"telaio_git_ui.log.col_message":
+  en: "Message"
+  es: "Mensaje"
+  gl: "Mensaxe"
+  it: "Messaggio"
+"telaio_git_ui.log.commit":
+  en: "Commit"
+  es: "Commit"
+  gl: "Commit"
+  it: "Commit"
+"telaio_git_ui.log.commits.one":
+  en: "%{count} commit"
+  es: "%{count} commit"
+  gl: "%{count} commit"
+  it: "%{count} commit"
+"telaio_git_ui.log.commits.other":
+  en: "%{count} commits"
+  es: "%{count} commits"
+  gl: "%{count} commits"
+  it: "%{count} commit"
+"telaio_git_ui.log.commits_more.one":
+  en: "%{count} commit loaded"
+  es: "%{count} commit cargado"
+  gl: "%{count} commit cargado"
+  it: "%{count} commit caricato"
+"telaio_git_ui.log.commits_more.other":
+  en: "%{count} commits loaded"
+  es: "%{count} commits cargados"
+  gl: "%{count} commits cargados"
+  it: "%{count} commit caricati"
+"telaio_git_ui.log.copy_id":
+  en: "Copy the id"
+  es: "Copiar el id"
+  gl: "Copiar o id"
+  it: "Copia l'id"
+"telaio_git_ui.log.date":
+  en: "Date"
+  es: "Fecha"
+  gl: "Data"
+  it: "Data"
+"telaio_git_ui.log.empty":
+  en: "No commits yet"
+  es: "Todavía no hay commits"
+  gl: "Aínda non hai commits"
+  it: "Ancora nessun commit"
+"telaio_git_ui.log.error":
+  en: "The history could not be read"
+  es: "No se pudo leer el historial"
+  gl: "Non se puido ler o historial"
+  it: "Impossibile leggere la cronologia"
+"telaio_git_ui.log.files.one":
+  en: "%{count} file"
+  es: "%{count} archivo"
+  gl: "%{count} ficheiro"
+  it: "%{count} file"
+"telaio_git_ui.log.files.other":
+  en: "%{count} files"
+  es: "%{count} archivos"
+  gl: "%{count} ficheiros"
+  it: "%{count} file"
+"telaio_git_ui.log.no_match":
+  en: "No commit matches"
+  es: "Ningún commit coincide"
+  gl: "Ningún commit coincide"
+  it: "Nessun commit corrisponde"
+"telaio_git_ui.log.parent":
+  en: "Parent"
+  es: "Padre"
+  gl: "Pai"
+  it: "Genitore"
+"telaio_git_ui.log.search":
+  en: "Search messages or a commit id"
+  es: "Buscar en los mensajes o un id de commit"
+  gl: "Buscar nas mensaxes ou un id de commit"
+  it: "Cerca nei messaggi o un id di commit"
+"telaio_git_ui.log.tab":
+  en: "History"
+  es: "Historial"
+  gl: "Historial"
+  it: "Cronologia"

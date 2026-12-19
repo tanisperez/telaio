@@ -29,7 +29,7 @@ impl GitModel {
     }
 
     /// Checks or unchecks blocks `blocks` of `path`, whose blocks have `keys` (the comparer's
-    /// checks, #151).
+    /// checks, ted #151).
     pub fn set_blocks(
         &mut self,
         path: &str,

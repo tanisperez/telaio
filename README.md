@@ -22,7 +22,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
 | [`telaio-diff`](#telaio-diff) | A side by side comparer: two editors, the blocks that differ joined by a strip with a revert button per block, scrolling together |
-| [`telaio-git-ui`](#telaio-git-ui) | The Git integration of ted: the commit panel's rows and the selection of the next commit (per file and per block, never the git index), sync, the branch menu and the gutter marks, the Git model entity and the commit panel |
+| [`telaio-git-ui`](#telaio-git-ui) | The Git integration of ted: the commit panel's rows and the selection of the next commit (per file and per block, never the git index), sync, the branch menu and the gutter marks, the Git model entity, the commit panel, the comparer and the history |
 | [`telaio-git`](#telaio-git) | A git client that drives the `git` executable: status, staging, diffs, commit, push, pull, fetch, branches, stash, log, the commit graph and shallow clones |
 | `telaio-gallery` | Not a dependency: every component in every state, under every sample palette ([Gallery](#gallery)) |
 
@@ -228,7 +228,8 @@ gpui element lays out and paints only the visible lines, so a 100 MB log costs a
 memory and scrolls as fast as a small file. Highlighting runs off the main thread, one
 tree-sitter parse at a time, and only the visible range is queried per frame; documents above
 `DEFAULT_HIGHLIGHT_MAX_BYTES` (4 MB) show as plain text, since a full parse of a 15 MB JSON
-peaked at 473 MB.
+peaked at 473 MB. `telaio_text::load_file` reads a file into a buffer in one read, telling
+binary files, UTF-8 with a BOM and text that is not valid UTF-8 (shown read only) apart.
 
 ```rust
 // At startup, after gpui_kit::init:
@@ -319,8 +320,15 @@ On top of it, the gpui side:
   the app what changed with `GitEvent`s (status, explorer marks, ignored folders, branches, `HEAD`
   moved, files written, selection).
 - `GitPanel`: the commit panel (the tree of changes with their checks, the toolbar, the empty
-  states and the commit box) over a `GitModel`. What only the app knows (opening a diff or the
-  history, its Settings, its file and folder icons) it asks the app's `GitHost`.
+  states and the commit box) over a `GitModel`.
+- `DiffView`: the comparer of a changed file or of a commit's file, in one column or side by side
+  (telaio-diff), with a check per block for the next commit, `F7`/`Shift+F7` through the changes
+  and on to the next file, and `F4` to open the file.
+- `HistoryView`: the log with its graph, a search, a commit's message, its files and their diff;
+  its panes and columns are a `HistoryLayout` the app keeps.
+
+What only the app knows (its tabs, its Settings, its editors with their menu, saving a file, its
+file and folder icons, where the history's layout is kept) the views ask the app's `GitHost`.
 
 ```rust
 let git = cx.new(|cx| GitModel::new(config, window, cx));
@@ -332,7 +340,7 @@ git.update(cx, |git, cx| git.detect(cx));
 
 The app gives the model its folder (`set_folder`) and its settings (`GitConfig`: the executable,
 the automatic fetch, the confirmations, the stash prefix), and calls `telaio_git_ui::bind_keys`
-once at startup for the commit message's `Ctrl+Enter`. App rules (Postino's secret files) stay in
+once at startup for the commit message's `Ctrl+Enter` and the comparer's keys. App rules (Postino's secret files) stay in
 the app. Strings: `crates/telaio-git-ui/locales/telaio_git_ui.yml` (keys `telaio_git_ui.*`).
 
 ## telaio-git

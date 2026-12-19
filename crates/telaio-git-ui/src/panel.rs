@@ -18,6 +18,7 @@ use telaio_ui::components::{
     TreeRow, TriCheckbox,
 };
 
+use telaio_editor::{EditorState, EditorView};
 use telaio_ui::components::scrollbar::list_overlay;
 use telaio_ui::metrics::SCROLLBAR_GUTTER;
 use telaio_ui::{Palette, PaletteExt};
@@ -61,6 +62,47 @@ pub trait GitHost {
 
     /// Shows the history tab.
     fn open_history(&self, window: &mut Window, cx: &mut App);
+
+    /// Shows the change of `repo_path` in commit `oid` in the diff tab, from the history.
+    fn open_commit_diff(
+        &self,
+        oid: String,
+        repo_path: String,
+        letter: char,
+        window: &mut Window,
+        cx: &mut App,
+    );
+
+    /// Shows the diff of the changed file before or after `repo_path` (`F7` past the last change).
+    fn open_neighbour_diff(
+        &self,
+        repo_path: &str,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut App,
+    );
+
+    /// Opens `path` (in the folder) in the editor, at `line` (0 based) when given.
+    fn open_file_at(&self, path: &str, line: Option<usize>, window: &mut Window, cx: &mut App);
+
+    /// The comparer was switched to two sides or one column: the app keeps it in its settings and
+    /// gives the model the new [`GitConfig`](crate::GitConfig).
+    fn set_diff_side_by_side(&self, on: bool, window: &mut Window, cx: &mut App);
+
+    /// Saves the file of `editor`, the comparer's right side, after a block was reverted.
+    fn save_editor(&self, editor: Entity<EditorView>, window: &mut Window, cx: &mut App);
+
+    /// Builds one of the comparer's editors, with the app's menu and display settings. A plain
+    /// editor by default.
+    fn new_editor(&self, state: EditorState, cx: &mut Context<EditorView>) -> EditorView {
+        EditorView::new(state, cx)
+    }
+
+    /// The history's panes or columns were resized: the app keeps `layout` for the next history
+    /// tab. Nothing by default.
+    fn history_layout_changed(&self, layout: crate::HistoryLayout, cx: &mut App) {
+        let _ = (layout, cx);
+    }
 
     /// Opens Settings on its Git category.
     fn open_settings(&self, window: &mut Window, cx: &mut App);
@@ -312,7 +354,7 @@ impl GitPanel {
                         ))
                         .into_any_element();
                 }
-                // The file of the active diff tab, marked as the active tab is (#194).
+                // The file of the active diff tab, marked as the active tab is (ted #194).
                 let active = self.host.active_diff_path(cx);
                 let rows = uniform_list(
                     "git-panel-rows",
