@@ -31,8 +31,17 @@ mod tests {
     // form the macro picked. The count's formatting is `number::format_integer`'s, tested there.
     #[test]
     fn picks_the_one_form_for_exactly_one() {
-        assert_eq!(crate::plural!("telaio_app.none", 1), "telaio_app.none.one");
-        assert_eq!(crate::plural!("telaio_app.none", 0), "telaio_app.none.other");
-        assert_eq!(crate::plural!("telaio_app.none", 2), "telaio_app.none.other");
+        assert_eq!(
+            crate::plural!("plural_test.none", 1),
+            "plural_test.none.one"
+        );
+        assert_eq!(
+            crate::plural!("plural_test.none", 0),
+            "plural_test.none.other"
+        );
+        assert_eq!(
+            crate::plural!("plural_test.none", 2),
+            "plural_test.none.other"
+        );
     }
 }

@@ -17,7 +17,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | Crate | What it gives an app |
 | --- | --- |
 | [`telaio-ui`](#telaio-ui) | The design system (palette tokens, theme, metrics, Geist fonts) and the standard components |
-| [`telaio-app`](#telaio-app) | The application shell: logging, command line pieces, languages, numbers, paths, window bootstrap, About header |
+| [`telaio-app`](#telaio-app) | The application shell: logging, command line pieces, languages, numbers, paths, window bootstrap, About header, What's new |
 | [`telaio-update`](#telaio-update) | The in-app updater for macOS, Windows and Linux script installs, and new version notices for other Linux copies, from GitHub releases |
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
@@ -167,6 +167,12 @@ repository URL.
   app id, a size capped to the display) and `follow_system_appearance`.
 - `about`: `header`, the top of an About pane (logo, name, version, platform, telaio version,
   release notes and GitHub buttons).
+- `whats_new`: the What's new tab. `opens_at_startup` and `records` decide when it opens by itself
+  (once after an update to a stable version, never on a first install), `link_issues` turns
+  `#123` into links, and `WhatsNewView` renders the notes the app embeds from
+  `release-notes/X.Y.Z.md` with its `build.rs`, emitting `WhatsNewEvent::ShowAfterUpdate`.
+- `plural!`: the text of a `<key>.one` / `<key>.other` pair for a count, read from the calling
+  crate's own translations, with the count written as the language writes numbers.
 
 ```rust
 const IDENTITY: telaio_app::AppIdentity = telaio_app::AppIdentity {
