@@ -7234,6 +7234,7 @@ dependencies = [
  "serde",
  "sys-locale",
  "telaio-ui",
+ "telaio-update",
  "tempfile",
  "windows-sys 0.61.2",
 ]

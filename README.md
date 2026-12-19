@@ -17,7 +17,7 @@ analyzer), Nastro (a music player) and ted (a text editor), which share one look
 | Crate | What it gives an app |
 | --- | --- |
 | [`telaio-ui`](#telaio-ui) | The design system (palette tokens, theme, metrics, Geist fonts) and the standard components |
-| [`telaio-app`](#telaio-app) | The application shell: logging, command line pieces, languages, numbers, paths, window bootstrap, About header |
+| [`telaio-app`](#telaio-app) | The application shell: logging, command line pieces, languages, numbers, paths, window bootstrap, About header, What's new, features that can be turned off, the in-app updater |
 | [`telaio-update`](#telaio-update) | The in-app updater for macOS, Windows and Linux script installs, and new version notices for other Linux copies, from GitHub releases |
 | [`telaio-editor`](#telaio-editor) | The text editor: a rope buffer painted by its own element (only the visible lines), syntax colors, folding, soft wrap, minimap, gutter marks, find and replace, Go to line and a right-click menu the app fills |
 | [`telaio-text`](#telaio-editor) and [`telaio-syntax`](#telaio-editor) | The editor's buffer and undo history, and its language detection and tree-sitter highlighting, with no `gpui` |
@@ -91,6 +91,12 @@ Postino as the reference implementation.
   indent guides and a label color for a file tree), `switch_halo`, `checkbox_halo`,
   `radio_halo`, `labelled_checkbox`, `labelled_radio` and the keyboard shortcuts cheat sheet
   (`open_shortcuts_dialog`, with the app's own `ShortcutGroup` list).
+- **Command palette** (`components::command_palette`): `CommandPalette` opens the `Ctrl K`
+  palette at the top of the window, with its search field and the navigate, open and close hints,
+  and calls the app's render with its `PaletteHandles`; the app ranks its rows with
+  `command_palette::fuzzy` (`rank_paths` for thousands of files with no allocation per path,
+  `rank_labels` for the actions, on one scale) and builds its groups on `palette_list`, drawing
+  each row with `palette_row`, `icon_leading` and `highlighted`.
 - **Strings**: the components' own labels (Close, Cancel, Light, ...) are in
   `crates/telaio-ui/locales/telaio.yml`, in English, Spanish, Galician and Italian. They follow the
   locale the app sets with `rust_i18n::set_locale`.
@@ -167,6 +173,18 @@ repository URL.
   app id, a size capped to the display) and `follow_system_appearance`.
 - `about`: `header`, the top of an About pane (logo, name, version, platform, telaio version,
   release notes and GitHub buttons).
+- `whats_new`: the What's new tab. `opens_at_startup` and `records` decide when it opens by itself
+  (once after an update to a stable version, never on a first install), `link_issues` turns
+  `#123` into links, and `WhatsNewView` renders the notes the app embeds from
+  `release-notes/X.Y.Z.md` with its `build.rs`, emitting `WhatsNewEvent::ShowAfterUpdate`.
+- `plural!`: the text of a `<key>.one` / `<key>.other` pair for a count, read from the calling
+  crate's own translations, with the count written as the language writes numbers.
+- `features`: built-in features that can be turned off. The app's enum implements `Feature` (key,
+  default, name, description, cost, icon) and `FeatureRegistry` (its `FeatureHooks`: enable,
+  disable, reconfigure, folder opened, file saved); `Features` holds the switches of the
+  `[features.<key>]` tables the app reads and writes; `toggle`, `apply_changes`, `folder_opened`
+  and `file_saved` run the hooks; `features_page` and `feature_card` draw the Features page of
+  Settings.
 
 ```rust
 const IDENTITY: telaio_app::AppIdentity = telaio_app::AppIdentity {
@@ -201,7 +219,16 @@ a script install under a prefix that needs root. A package managed copy shows no
 Snap sandbox, where the package manager owns updates). The manifest needs a `linux-x86_64` entry,
 the tarball, for either. Everything app
 specific is an `UpdaterConfig`, and the `flow` module has the decisions an app would otherwise copy (the build
-gate, `UpdateState`, `check_and_download`, `start_install`).
+gate, `UpdateState`, `check_and_download`, `start_install`, `keep_latest` and `latest_ready` for a
+copy left open across two releases, `UpdateEnv` and `ManualUpdate`).
+
+The window side is telaio-app's `update` module, behind its `update` feature so an app that does
+not update itself does not build an HTTP client: `Updater`, an entity built from an
+`UpdaterSetup` const (the config, the `<APP>_UPDATER` build flag and the install command) that
+runs the automatic checks (10 s after startup, then daily while nothing is found), the manual
+check with its notifications, the restart confirmation and the install; and `status_item`, the
+status bar's "ready, restart" or "available" item. The app keeps the setting and the Settings
+rows, and observes the entity to repaint.
 
 ```rust
 use telaio_update::{Platform, UpdaterConfig, flow};

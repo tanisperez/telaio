@@ -386,6 +386,101 @@ pub fn start_install(
     }
 }
 
+/// Records a check that found `outcome` while an update may already be ready (Postino #300).
+/// [`UpdateState`] keeps the first update it finds, so a copy left open across two releases would
+/// install the older one: a different version replaces the ready one. Returns whether it did.
+pub fn keep_latest(state: &mut UpdateState, outcome: &CheckOutcome) -> bool {
+    let CheckOutcome::Ready(found) = outcome else {
+        return false;
+    };
+    if state
+        .ready()
+        .is_some_and(|ready| ready.version == found.version)
+    {
+        return false;
+    }
+    let mut fresh = UpdateState::default();
+    fresh.begin_check();
+    fresh.finish_check(outcome);
+    *state = fresh;
+    true
+}
+
+/// The update to install: `ready`, unless the manifest now names another version (Postino #300),
+/// whose asset is downloaded and returned instead. A failed check keeps `ready`. Blocking.
+pub fn latest_ready(
+    config: &UpdaterConfig,
+    platform: Platform,
+    portable: bool,
+    ready: ReadyUpdate,
+) -> ReadyUpdate {
+    match check_and_download(config, platform, portable) {
+        Ok(CheckOutcome::Ready(found)) if found.version != ready.version => {
+            log::info!(
+                "update {} replaced by the newer {}",
+                ready.version,
+                found.version
+            );
+            found
+        }
+        Ok(_) => ready,
+        Err(error) => {
+            log::warn!("update check before installing failed: {error}");
+            ready
+        }
+    }
+}
+
+/// How a copy that downloads nothing ([`ReadyUpdate::is_manual_download`]) gets a new version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManualUpdate {
+    /// A portable Windows copy: the new zip from the release page.
+    PortableZip,
+    /// A Linux tarball or AppImage: the new one from the release page.
+    Download,
+    /// Installed by the install script in a prefix that needs root (`/usr/local`): run the
+    /// install command again. A script install the user can write updates itself.
+    InstallScript,
+}
+
+/// The [`ManualUpdate`] of a copy on `platform`. `install_script` is [`UpdateEnv::install_script`].
+pub fn manual_update(platform: Option<Platform>, install_script: bool) -> ManualUpdate {
+    match platform {
+        Some(Platform::LinuxX86_64) if install_script => ManualUpdate::InstallScript,
+        Some(Platform::LinuxX86_64) => ManualUpdate::Download,
+        _ => ManualUpdate::PortableZip,
+    }
+}
+
+/// How this copy was installed, as far as updates care. Read once, never in a render.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UpdateEnv {
+    /// Whether this copy only announces updates: a portable Windows copy, or a Linux copy other
+    /// than a script install the user can write ([`announces_only`]).
+    pub portable: bool,
+    /// Whether the Linux install script installed this copy.
+    pub install_script: bool,
+}
+
+impl UpdateEnv {
+    /// Reads where the running executable is. Touches the filesystem.
+    pub fn detect(config: &UpdaterConfig) -> Self {
+        let exe = std::env::current_exe()
+            .ok()
+            .map(|exe| std::fs::canonicalize(&exe).unwrap_or(exe));
+        Self::for_exe(config, Platform::current(), exe.as_deref())
+    }
+
+    /// The environment of `exe` on `platform`.
+    pub fn for_exe(config: &UpdaterConfig, platform: Option<Platform>, exe: Option<&Path>) -> Self {
+        Self {
+            portable: announces_only(config, platform, exe),
+            install_script: platform == Some(Platform::LinuxX86_64)
+                && exe.is_some_and(|exe| install::linux_script_prefix(config, exe).is_some()),
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
@@ -714,5 +809,53 @@ mod tests {
             Path::new("/usr/local/bin/postino"),
         );
         assert_eq!(outcome, InstallOutcome::Fallback);
+    }
+
+    #[test]
+    fn a_later_check_replaces_the_ready_update_with_the_latest() {
+        let mut state = UpdateState::default();
+        assert!(keep_latest(
+            &mut state,
+            &CheckOutcome::Ready(ready("1.0.0"))
+        ));
+        assert_eq!(state.ready().map(|r| r.version.as_str()), Some("1.0.0"));
+        assert!(!keep_latest(
+            &mut state,
+            &CheckOutcome::Ready(ready("1.0.0"))
+        ));
+        assert!(!keep_latest(&mut state, &CheckOutcome::UpToDate));
+        assert_eq!(state.ready().map(|r| r.version.as_str()), Some("1.0.0"));
+        assert!(keep_latest(
+            &mut state,
+            &CheckOutcome::Ready(ready("1.0.1"))
+        ));
+        assert_eq!(state.ready().map(|r| r.version.as_str()), Some("1.0.1"));
+        assert!(state.begin_install().is_some());
+    }
+
+    #[test]
+    fn linux_copies_update_by_hand_or_with_the_script() {
+        let linux = Some(Platform::LinuxX86_64);
+        assert_eq!(manual_update(linux, true), ManualUpdate::InstallScript);
+        assert_eq!(manual_update(linux, false), ManualUpdate::Download);
+        let windows = Some(Platform::WindowsX86_64);
+        assert_eq!(manual_update(windows, false), ManualUpdate::PortableZip);
+    }
+
+    #[test]
+    fn the_script_install_is_told_by_its_manifest() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let bin = dir.path().join("bin");
+        std::fs::create_dir_all(&bin).expect("bin dir");
+        let exe = bin.join("postino");
+        std::fs::write(&exe, "").expect("binary");
+        let linux = Some(Platform::LinuxX86_64);
+        assert!(!UpdateEnv::for_exe(&CONFIG, linux, Some(&exe)).install_script);
+        let share = dir.path().join("share/postino");
+        std::fs::create_dir_all(&share).expect("share dir");
+        std::fs::write(share.join("installed-files"), "# Postino 0.5.0\n").expect("manifest");
+        assert!(UpdateEnv::for_exe(&CONFIG, linux, Some(&exe)).install_script);
+        let windows = Some(Platform::WindowsX86_64);
+        assert!(!UpdateEnv::for_exe(&CONFIG, windows, Some(&exe)).install_script);
     }
 }

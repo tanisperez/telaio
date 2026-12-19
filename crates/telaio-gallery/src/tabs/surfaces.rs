@@ -119,6 +119,36 @@ impl Gallery {
             .child(section("Splitter", self.render_splitter(cx)))
             .child(section("Modals", self.render_modals(cx)))
             .child(section("Settings", self.render_settings_demo(cx)))
+            .child(section("Feature cards", self.render_feature_cards(cx)))
+    }
+
+    /// The Features page of Settings, with two sample features; the second one has a row of its
+    /// own while it is on.
+    pub(crate) fn render_feature_cards(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let weak = cx.weak_entity();
+        let palette = cx.palette();
+        div()
+            .max_w(px(560.0))
+            .children(telaio_app::features::features_page(
+                &self.features,
+                "Parts of the app that can be turned off. Off, a feature loads nothing.",
+                |feature| match feature {
+                    DemoFeature::Index => vec![
+                        div()
+                            .text_size(px(12.0))
+                            .child("Its own settings go here.")
+                            .into_any_element(),
+                    ],
+                    DemoFeature::Minimap => Vec::new(),
+                },
+                move |feature, on, _, cx| {
+                    let _ = weak.update(cx, |gallery, cx| {
+                        gallery.features.set(feature, on);
+                        cx.notify();
+                    });
+                },
+                &palette,
+            ))
     }
 
     /// Theme picker: a click changes the gallery's color theme, as the toolbar's menu.
@@ -289,6 +319,10 @@ impl Gallery {
                 GhostButton::new("open-alert", "Alert (no Cancel)").on_click(confirm(false, false)),
             )
             .child(
+                SecondaryButton::new("open-command-palette", "Command palette")
+                    .on_click(|_, window, cx| open_palette_demo(window, cx)),
+            )
+            .child(
                 IconButton::new("open-shortcuts", gpui_kit::assets::IconName::Keyboard)
                     .tooltip(open_tooltip())
                     .on_click(|_, window, cx| {
@@ -398,5 +432,140 @@ impl Gallery {
                 }),
             },
         );
+    }
+}
+
+/// The sample files of the command palette demo.
+const PALETTE_FILES: [&str; 6] = [
+    "src/main.rs",
+    "src/views/root.rs",
+    "src/views/status_bar.rs",
+    "src/state/settings.rs",
+    "docs/command-line.md",
+    "README.md",
+];
+
+/// The sample actions of the command palette demo: icon, label and shortcut.
+const PALETTE_ACTIONS: [(gpui_kit::assets::IconName, &str, Option<&str>); 4] = [
+    (
+        gpui_kit::assets::IconName::Settings,
+        "Open settings",
+        Some("Ctrl+,"),
+    ),
+    (
+        gpui_kit::assets::IconName::Keyboard,
+        "Keyboard shortcuts",
+        Some("F1"),
+    ),
+    (
+        gpui_kit::assets::IconName::ArrowDownToLine,
+        "Go to line",
+        Some("Ctrl+G"),
+    ),
+    (
+        gpui_kit::assets::IconName::Sparkles,
+        "Show what's new",
+        None,
+    ),
+];
+
+/// Opens a `CommandPalette` with a group of files and one of actions, ranked with `fuzzy`. A
+/// confirmed row only closes it.
+fn open_palette_demo(window: &mut Window, cx: &mut App) {
+    use gpui_kit::component::command::{CommandGroup, CommandItem};
+    use telaio_ui::components::command_palette::fuzzy;
+    use telaio_ui::components::{
+        CommandPalette, highlighted, icon_leading, palette_list, palette_row,
+    };
+
+    let labels: Vec<String> = PALETTE_ACTIONS
+        .iter()
+        .map(|(_, label, _)| label.to_string())
+        .collect();
+    CommandPalette::new("Search files and actions").open(window, cx, move |handles, _, cx| {
+        let query = handles.query(cx);
+        let files: Vec<fuzzy::Match> = if query.trim().is_empty() {
+            (0..PALETTE_FILES.len())
+                .map(|index| fuzzy::Match {
+                    index,
+                    score: 0,
+                    positions: Vec::new(),
+                })
+                .collect()
+        } else {
+            fuzzy::rank_paths(&query, PALETTE_FILES, 50)
+        };
+        let mut file_group = CommandGroup::new().label("Files");
+        for found in files {
+            let path = PALETTE_FILES[found.index];
+            file_group = file_group.item(CommandItem::new().child(move |_, cx| {
+                palette_row(
+                    icon_leading(gpui_kit::assets::IconName::File, cx),
+                    highlighted(path, &found.positions, cx),
+                    None,
+                    cx,
+                )
+            }));
+        }
+        let mut action_group = CommandGroup::new().label("Actions");
+        for found in fuzzy::rank_labels(&query, &labels) {
+            let (icon, label, shortcut) = PALETTE_ACTIONS[found.index];
+            action_group = action_group.item(CommandItem::new().child(move |_, cx| {
+                palette_row(
+                    icon_leading(icon, cx),
+                    highlighted(label, &found.positions, cx),
+                    shortcut.map(SharedString::from),
+                    cx,
+                )
+            }));
+        }
+        palette_list(handles, cx)
+            .group(file_group)
+            .group(action_group)
+            .on_confirm(|_, window, cx| window.close_dialog(cx))
+            .into_any_element()
+    });
+}
+
+/// The sample features of the "Feature cards" section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DemoFeature {
+    Minimap,
+    Index,
+}
+
+impl telaio_app::features::Feature for DemoFeature {
+    const ALL: &'static [DemoFeature] = &[DemoFeature::Minimap, DemoFeature::Index];
+
+    fn key(self) -> &'static str {
+        match self {
+            DemoFeature::Minimap => "minimap",
+            DemoFeature::Index => "index",
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            DemoFeature::Minimap => "Minimap".into(),
+            DemoFeature::Index => "Symbol index".into(),
+        }
+    }
+
+    fn description(self) -> String {
+        match self {
+            DemoFeature::Minimap => "The whole file in a strip at the right of the editor.".into(),
+            DemoFeature::Index => "Indexes the open folder for go to definition.".into(),
+        }
+    }
+
+    fn cost(self) -> Option<String> {
+        (self == DemoFeature::Index).then(|| "Memory".into())
+    }
+
+    fn icon(self) -> gpui_kit::assets::IconName {
+        match self {
+            DemoFeature::Minimap => gpui_kit::assets::IconName::Map,
+            DemoFeature::Index => gpui_kit::assets::IconName::MousePointerClick,
+        }
     }
 }
