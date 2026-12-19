@@ -174,7 +174,8 @@ repository URL.
 - `window`: `application` (with `AllAssets`), `init`, `options` (client decorations on Linux, the
   app id, a size capped to the display) and `follow_system_appearance`.
 - `about`: `header`, the top of an About pane (logo, name, version, platform, telaio version,
-  release notes and GitHub buttons).
+  release notes and GitHub buttons). `header_with_logo` draws the app's icon, and
+  `header_with_notes` lets the release notes button open the app's What's new tab.
 - `whats_new`: the What's new tab. `opens_at_startup` and `records` decide when it opens by itself
   (once after an update to a stable version, never on a first install), `link_issues` turns
   `#123` into links, and `WhatsNewView` renders the notes the app embeds from
