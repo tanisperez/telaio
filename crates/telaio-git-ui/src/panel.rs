@@ -146,9 +146,11 @@ pub trait GitHost {
     /// repository: the panel marks its row.
     fn active_diff_path(&self, cx: &App) -> Option<String>;
 
-    /// The icon of a file named `name`, [`ICON_SIZE`] square. A plain file icon by default.
-    fn file_icon(&self, name: &str, cx: &App) -> AnyElement {
-        let _ = name;
+    /// The icon of the file at `path` (relative to the open folder, `/` separated), [`ICON_SIZE`]
+    /// high: an app may show something else there (Postino, a request's method). A plain file
+    /// icon by default.
+    fn file_icon(&self, path: &str, cx: &App) -> AnyElement {
+        let _ = path;
         Icon::new(IconName::File)
             .size(px(ICON_SIZE))
             .text_color(cx.palette().fg_muted)
@@ -775,7 +777,7 @@ fn render_change_row(
                 .gap(px(6.0))
                 .items_center()
                 .child(checkbox)
-                .child(host.file_icon(&row.label, cx));
+                .child(host.file_icon(&row.path, cx));
             // In part: "2 of 3 changes", in italics.
             let suffix = h_flex()
                 .gap(px(8.0))
