@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::state::{
-    GitAvailability, GitState, RepoState, change_rows, checked_secrets, commit_counts,
-    explorer_marks, needs_detection, wsl_distro_of,
+    GitAvailability, GitState, RepoState, change_rows, checked_secrets, checked_written_secrets,
+    commit_counts, explorer_marks, needs_detection, wsl_distro_of,
 };
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::prelude::*;
@@ -73,8 +73,30 @@ pub struct GitConfig {
     /// The `.gitignore` written by Initialize repository when the folder has none (Postino's),
     /// empty for none.
     pub gitignore: &'static str,
-    /// Whether a checked secret file blocks the commit (with [`Self::secret_suffixes`]).
+    /// Whether a checked secret file blocks the commit (with [`Self::secret_suffixes`] and
+    /// [`Self::written_secret`]).
     pub block_secrets: bool,
+    /// Tells whether a file holds a secret written in its text (Postino: a request with a token
+    /// written as is), from its absolute path. Such a checked file blocks the commit while
+    /// [`Self::block_secrets`] is on, until "Commit anyway". `None`: only the file names count.
+    pub written_secret: Option<WrittenSecretCheck>,
+}
+
+/// The test of [`GitConfig::written_secret`]: a plain function, so the config stays `Clone` and
+/// comparable.
+#[derive(Clone, Copy)]
+pub struct WrittenSecretCheck(pub fn(&std::path::Path) -> bool);
+
+impl std::fmt::Debug for WrittenSecretCheck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("WrittenSecretCheck")
+    }
+}
+
+impl PartialEq for WrittenSecretCheck {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::fn_addr_eq(self.0, other.0)
+    }
 }
 
 impl Default for GitConfig {
@@ -93,6 +115,7 @@ impl Default for GitConfig {
             secret_suffixes: &[],
             gitignore: "",
             block_secrets: true,
+            written_secret: None,
         }
     }
 }
@@ -166,10 +189,11 @@ impl GitModel {
 
     /// The settings changed. Detecting git again is the caller's choice ([`Self::detect`]).
     pub fn set_config(&mut self, config: GitConfig) {
-        let secrets_changed = config.secret_suffixes != self.config.secret_suffixes;
+        let secrets_changed = config.secret_suffixes != self.config.secret_suffixes
+            || config.written_secret != self.config.written_secret;
         self.config = config;
         if secrets_changed {
-            self.state.commit.secrets = self.secrets();
+            self.update_secrets();
         }
     }
 
@@ -186,9 +210,52 @@ impl GitModel {
         }
     }
 
+    /// The checked files with a secret written in their text, from the last status and the
+    /// selection.
+    fn written_secrets(&self) -> Vec<String> {
+        match (self.state.status(), self.config.written_secret) {
+            (Some((repo, status)), Some(check)) => checked_written_secrets(
+                status,
+                repo.prefix(),
+                &self.state.selection,
+                repo.root(),
+                check.0,
+            ),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Reads both kinds of secrets again. A different list of written secrets takes back
+    /// "Commit anyway".
+    fn update_secrets(&mut self) {
+        self.state.commit.secrets = self.secrets();
+        let written = self.written_secrets();
+        if written != self.state.commit.written_secrets {
+            self.state.commit.written_secrets = written;
+            self.state.commit.commit_anyway = false;
+        }
+    }
+
     /// Whether checked secret files block the commit now.
     pub fn secrets_block(&self) -> bool {
-        self.config.block_secrets && !self.state.commit.secrets.is_empty()
+        let commit = &self.state.commit;
+        self.config.block_secrets
+            && (!commit.secrets.is_empty()
+                || (!commit.written_secrets.is_empty() && !commit.commit_anyway))
+    }
+
+    /// Whether the checked files with a secret written in them stop the commit now, for the
+    /// panel's banner.
+    pub fn written_secrets_block(&self) -> bool {
+        let commit = &self.state.commit;
+        self.config.block_secrets && !commit.written_secrets.is_empty() && !commit.commit_anyway
+    }
+
+    /// "Commit anyway": the checked files with a secret written in them no longer stop the
+    /// commit, until that list changes.
+    pub fn commit_anyway(&mut self, cx: &mut Context<Self>) {
+        self.state.commit.commit_anyway = true;
+        cx.notify();
     }
 
     /// The settings the model was given.
@@ -471,7 +538,7 @@ impl GitModel {
         git.rows = Arc::new(rows);
         git.file_order = Arc::new(order);
         git.commit.counts = counts;
-        self.state.commit.secrets = self.secrets();
+        self.update_secrets();
         let git = &mut self.state;
         if marks != *git.marks {
             git.marks = Arc::new(marks);

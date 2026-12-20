@@ -42,7 +42,8 @@ pub use diff_view::DiffView;
 pub use history_view::HistoryView;
 pub use layout::HistoryLayout;
 pub use model::{
-    CheckoutChoice, CheckoutTarget, GitConfig, GitEvent, GitModel, init_with_gitignore,
+    CheckoutChoice, CheckoutTarget, GitConfig, GitEvent, GitModel, WrittenSecretCheck,
+    init_with_gitignore,
 };
 pub use panel::{CustomDiffMode, GitHost, GitPanel, INSTALL_GIT_URL, letter_color};
 pub use settings_page::{GitSettings, GitSettingsEvent};

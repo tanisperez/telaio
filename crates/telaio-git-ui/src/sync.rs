@@ -104,6 +104,13 @@ pub struct CommitBox {
     /// The checked files that hold secrets ([`crate::state::checked_secrets`]): while there is
     /// one and [`crate::GitConfig::block_secrets`] is on, the commit is blocked.
     pub secrets: Vec<String>,
+    /// The checked files with a secret written in their text
+    /// ([`crate::state::checked_written_secrets`]): they block the commit like
+    /// [`Self::secrets`], until "Commit anyway" ([`Self::commit_anyway`]).
+    pub written_secrets: Vec<String>,
+    /// "Commit anyway" was chosen for [`Self::written_secrets`]. Cleared when that list
+    /// changes, so a new file with a secret stops the commit again.
+    pub commit_anyway: bool,
 }
 
 /// The sync state of the window: the command in flight and the last failure.

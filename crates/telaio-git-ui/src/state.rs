@@ -365,6 +365,27 @@ pub fn checked_secrets(
         .collect()
 }
 
+/// The files checked for the next commit, not deleted, for which `holds_secret` says yes from
+/// their absolute path under `root` ([`crate::GitConfig::written_secret`]), repository
+/// relative.
+pub fn checked_written_secrets(
+    status: &Status,
+    prefix: &str,
+    selection: &Selection,
+    root: &std::path::Path,
+    holds_secret: impl Fn(&std::path::Path) -> bool,
+) -> Vec<String> {
+    let (entries, _) = status.split_by_prefix(prefix);
+    entries
+        .iter()
+        .filter(|entry| entry.worktree != Change::Deleted)
+        .filter(|entry| entry.index != Change::Deleted)
+        .filter(|entry| selection.check(&entry.path, entry.untracked) != Check::Off)
+        .filter(|entry| holds_secret(&root.join(&entry.path)))
+        .map(|entry| entry.path.clone())
+        .collect()
+}
+
 /// How many files the next commit takes, for the panel's counter ("1 modified, 1 new").
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CommitCounts {
@@ -632,6 +653,31 @@ mod tests {
             vec!["env/qa.local.env"]
         );
         assert!(checked_secrets(&status, "", &selection, &[]).is_empty());
+    }
+
+    #[test]
+    fn checked_written_secrets_ask_the_app_for_each_checked_file() {
+        let status = status(vec![
+            entry("api/me.postino", Change::Unmodified, Change::Modified),
+            entry("api/gone.postino", Change::Unmodified, Change::Deleted),
+            entry("api/safe.postino", Change::Unmodified, Change::Modified),
+            entry("api/off.postino", Change::Unmodified, Change::Modified),
+        ]);
+        let mut selection = Selection::default();
+        selection.set_whole(&["api/off.postino".to_string()], false);
+        let root = std::path::Path::new("/repo");
+        let holds = |path: &std::path::Path| !path.ends_with("safe.postino");
+        assert_eq!(
+            checked_written_secrets(&status, "", &selection, root, holds),
+            vec!["api/me.postino"]
+        );
+        // The app gets the absolute path.
+        let seen = std::cell::RefCell::new(Vec::new());
+        let _ = checked_written_secrets(&status, "", &selection, root, |path| {
+            seen.borrow_mut().push(path.to_path_buf());
+            false
+        });
+        assert_eq!(seen.borrow()[0], root.join("api/me.postino"));
     }
 
     fn summary(rows: &[ChangeRow]) -> Vec<String> {
