@@ -1062,6 +1062,26 @@ _version: 2
   es: "%{files} contienen secretos y están marcados para el commit."
   gl: "%{files} conteñen segredos e están marcados para o commit."
   it: "%{files} contengono segreti e sono selezionati per il commit."
+"telaio_git_ui.written_secrets.text.one":
+  en: "1 file has a secret written in it and is not committed:"
+  es: "1 archivo lleva un secreto escrito y no se incluye en el commit:"
+  gl: "1 ficheiro leva un segredo escrito e non se inclúe no commit:"
+  it: "1 file contiene un segreto scritto e non entra nel commit:"
+"telaio_git_ui.written_secrets.text.other":
+  en: "%{count} files have a secret written in them and are not committed:"
+  es: "%{count} archivos llevan un secreto escrito y no se incluyen en el commit:"
+  gl: "%{count} ficheiros levan un segredo escrito e non se inclúen no commit:"
+  it: "%{count} file contengono un segreto scritto e non entrano nel commit:"
+"telaio_git_ui.written_secrets.more":
+  en: "… %{count} more"
+  es: "… %{count} más"
+  gl: "… %{count} máis"
+  it: "… altri %{count}"
+"telaio_git_ui.written_secrets.anyway":
+  en: "Commit anyway"
+  es: "Hacer commit igualmente"
+  gl: "Facer commit igualmente"
+  it: "Fai il commit comunque"
 "telaio_git_ui.secrets.uncheck":
   en: "Uncheck"
   es: "Desmarcar"

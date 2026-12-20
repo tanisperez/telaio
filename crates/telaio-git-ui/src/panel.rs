@@ -142,6 +142,19 @@ pub trait GitHost {
     /// Opens Settings on its Git category.
     fn open_settings(&self, window: &mut Window, cx: &mut App);
 
+    /// The label of the button that fixes the files with a secret written in them
+    /// ([`crate::GitConfig::written_secret`]), such as Postino's "Move to variables". `None`, the
+    /// default: no button.
+    fn fix_written_secrets_label(&self) -> Option<SharedString> {
+        None
+    }
+
+    /// Fixes the files `paths` (repository relative) with a secret written in them, the button
+    /// of [`Self::fix_written_secrets_label`].
+    fn fix_written_secrets(&self, paths: Vec<String>, window: &mut Window, cx: &mut App) {
+        let _ = (paths, window, cx);
+    }
+
     /// The file of the active tab when it is a diff of the work tree, by its path in the
     /// repository: the panel marks its row.
     fn active_diff_path(&self, cx: &App) -> Option<String>;
@@ -456,6 +469,8 @@ impl GitPanel {
         let message = commit_input.read(cx).value();
         let blocked = model.secrets_block();
         let secrets = git.commit.secrets.clone();
+        let written_block = model.written_secrets_block();
+        let written = git.commit.written_secrets.clone();
         let enabled = can_commit(&message, counts, amend, running) && !blocked;
 
         let message_box = div()
@@ -515,8 +530,17 @@ impl GitPanel {
                 .border_t_1()
                 .border_color(palette.border)
                 .child(message_box)
-                .when(blocked, |column| {
+                .when(blocked && !secrets.is_empty(), |column| {
                     column.child(render_secrets_banner(&self.git, secrets, palette))
+                })
+                .when(written_block, |column| {
+                    column.child(render_written_secrets_banner(
+                        &self.git,
+                        &self.host,
+                        written,
+                        palette,
+                        cx.theme().mono_font_family.clone(),
+                    ))
                 })
                 .child(
                     h_flex()
@@ -541,6 +565,80 @@ impl GitPanel {
                 .into_any_element(),
         )
     }
+}
+
+/// The checked files have a secret written in their text, so the commit stops until they are
+/// fixed (the host's button), unchecked, or "Commit anyway" (Postino #324, design 2c).
+fn render_written_secrets_banner(
+    git: &Entity<GitModel>,
+    host: &Rc<dyn GitHost>,
+    paths: Vec<String>,
+    palette: &Palette,
+    mono: SharedString,
+) -> AnyElement {
+    let text = plural("telaio_git_ui.written_secrets.text", paths.len());
+    let list = v_flex()
+        .pl(px(22.0))
+        .gap(px(2.0))
+        .font_family(mono)
+        .text_size(px(12.0))
+        .text_color(palette.fg_muted)
+        .children(
+            paths
+                .iter()
+                .take(6)
+                .map(|path| div().truncate().child(path.clone())),
+        )
+        .when(paths.len() > 6, |list| {
+            list.child(t!(
+                "telaio_git_ui.written_secrets.more",
+                count = paths.len() - 6
+            ))
+        });
+    let mut buttons = h_flex().flex_wrap().gap(px(8.0)).pl(px(22.0));
+    if let Some(label) = host.fix_written_secrets_label() {
+        let (host, paths) = (host.clone(), paths.clone());
+        buttons = buttons.child(
+            SecondaryButton::new("git-written-secrets-fix", label)
+                .on_click(move |_, window, cx| host.fix_written_secrets(paths.clone(), window, cx)),
+        );
+    }
+    let anyway = {
+        let git = git.clone();
+        GhostButton::new(
+            "git-written-secrets-anyway",
+            t!("telaio_git_ui.written_secrets.anyway"),
+        )
+        .on_click(move |_, _, cx| git.update(cx, |git, cx| git.commit_anyway(cx)))
+    };
+    v_flex()
+        .p(px(10.0))
+        .gap(px(8.0))
+        .rounded(px(8.0))
+        .bg(palette.warning.opacity(0.10))
+        .border_1()
+        .border_color(palette.warning.opacity(0.35))
+        .child(
+            h_flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    Icon::new(IconName::TriangleAlert)
+                        .small()
+                        .text_color(palette.warning),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.5))
+                        .text_color(palette.fg)
+                        .child(text),
+                ),
+        )
+        .child(list)
+        .child(buttons.child(anyway))
+        .into_any_element()
 }
 
 /// The checked files hold secrets, so the commit is blocked until they are unchecked or ignored
