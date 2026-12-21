@@ -30,6 +30,7 @@ mod log;
 mod markdown;
 mod properties;
 mod references;
+mod supertypes;
 mod symbols;
 mod tree;
 
@@ -46,6 +47,7 @@ pub use markdown::{
     parse_markdown, word_count,
 };
 pub use properties::{highlight_env_line, highlight_properties_line};
+pub use supertypes::Supertype;
 pub use symbols::{
     FileSymbols, Import, Reference, ReferenceKind, Symbol, SymbolKind, file_symbols, file_tags,
     has_symbols, has_tags, reference_at,

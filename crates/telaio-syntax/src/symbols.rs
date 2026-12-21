@@ -13,6 +13,7 @@ use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
 use crate::Language;
 use crate::grammar::grammar;
 use crate::references::{family, package_and_imports, reference_in};
+use crate::supertypes::{Supertype, supertypes_in};
 
 /// What a definition declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -107,6 +108,8 @@ pub struct FileSymbols {
     pub package: Option<String>,
     pub imports: Vec<Import>,
     pub symbols: Vec<Symbol>,
+    /// What its types extend and implement (ted #217): Java, TypeScript, JavaScript and Rust.
+    pub supertypes: Vec<Supertype>,
 }
 
 /// What the identifier under a cursor is.
@@ -200,12 +203,16 @@ pub fn file_symbols(language: Language, text: &str) -> Option<FileSymbols> {
             package,
             imports,
             symbols: tags_in(query, tree.root_node(), text),
+            supertypes: supertypes_in(language, tree.root_node(), text),
         });
     }
     let query = java_query()?;
     let tree = parse(language, text)?;
     let root = tree.root_node();
-    let mut result = FileSymbols::default();
+    let mut result = FileSymbols {
+        supertypes: supertypes_in(language, root, text),
+        ..FileSymbols::default()
+    };
 
     let mut walker = root.walk();
     for child in root.children(&mut walker) {
@@ -422,6 +429,8 @@ fn receiver_type(object: Node, text: &str, offset: usize, root: Node) -> Option<
             }
             object.child_by_field_name("field")?
         }
+        // `this.save()`, `this::save`: the type it is in.
+        "this" => return container_of(object, text),
         "type_identifier" | "scoped_type_identifier" => {
             return Some(simple_type(text_of(object, text)));
         }
@@ -594,7 +603,13 @@ fn tags_query(language: Language) -> Option<&'static Query> {
         #[cfg(feature = "rust")]
         Language::Rust => {
             static CELL: Cell = Cell::new();
-            build(&CELL, language, || tree_sitter_rust::TAGS_QUERY.to_string())
+            // Its tags leave out the methods a trait declares with no body.
+            build(&CELL, language, || {
+                format!(
+                    "{}\n(function_signature_item name: (identifier) @name) @definition.method",
+                    tree_sitter_rust::TAGS_QUERY
+                )
+            })
         }
         #[cfg(feature = "python")]
         Language::Python => {
