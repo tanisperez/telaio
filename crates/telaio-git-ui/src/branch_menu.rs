@@ -104,6 +104,12 @@ impl BranchMenu {
         this
     }
 
+    /// Changes the shortcuts shown, for an app whose keys can be changed.
+    pub fn set_shortcuts(&mut self, shortcuts: BranchMenuShortcuts, cx: &mut Context<Self>) {
+        self.shortcuts = shortcuts;
+        self.rebuild(cx);
+    }
+
     /// The menu's state, for the app's `SearchableMenu`.
     pub fn menu(&self) -> &Entity<SearchableMenuState> {
         &self.menu

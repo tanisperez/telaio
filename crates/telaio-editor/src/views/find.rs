@@ -142,18 +142,40 @@ pub fn keys_tooltip(
     text: SharedString,
     keys: &'static [&'static str],
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    action_tooltip(text, None, keys)
+}
+
+/// [`keys_tooltip`], with the keys `action` is bound to in the bar first: an app may change them.
+fn action_tooltip(
+    text: SharedString,
+    action: Option<Box<dyn Action>>,
+    keys: &'static [&'static str],
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {
         let text = text.clone();
+        let bound = action.as_ref().and_then(|action| {
+            let context = KeyContext::parse(FIND_CONTEXT).ok()?;
+            window.highest_precedence_binding_for_action_in_context(&**action, context)
+        });
+        // The strokes of each alternative: a binding may be a sequence.
+        let mut shown: Vec<Vec<Keystroke>> = Vec::new();
+        if let Some(binding) = bound {
+            let strokes = binding.keystrokes().iter();
+            shown.push(strokes.map(|key| key.as_keystroke().clone()).collect());
+        }
+        shown.extend(
+            keys.iter()
+                .filter_map(|key| Keystroke::parse(key).ok())
+                .map(|stroke| vec![stroke]),
+        );
         Tooltip::element(move |_, cx| {
             let muted = cx.palette().fg_muted;
             let mut caps = h_flex().gap(px(6.0)).items_center();
-            for (index, key) in keys.iter().enumerate() {
+            for (index, strokes) in shown.iter().enumerate() {
                 if index > 0 {
                     caps = caps.child(div().text_color(muted).child("\u{b7}"));
                 }
-                if let Ok(stroke) = Keystroke::parse(key) {
-                    caps = caps.child(Kbd::new(stroke));
-                }
+                caps = caps.children(strokes.iter().cloned().map(Kbd::new));
             }
             h_flex()
                 .gap(px(12.0))
@@ -803,9 +825,10 @@ impl EditorView {
                     .child(
                         div()
                             .id("find-previous-tip")
-                            .tooltip(keys_tooltip(
+                            .tooltip(action_tooltip(
                                 t!("telaio_editor.find.previous").into(),
-                                &["shift-f3", "shift-enter"],
+                                Some(Box::new(FindPrevious)),
+                                &["shift-enter"],
                             ))
                             .child(
                                 IconButton::new("find-previous", IconName::ArrowUp)
@@ -819,9 +842,10 @@ impl EditorView {
                     .child(
                         div()
                             .id("find-next-tip")
-                            .tooltip(keys_tooltip(
+                            .tooltip(action_tooltip(
                                 t!("telaio_editor.find.next").into(),
-                                &["f3", "enter"],
+                                Some(Box::new(FindNext)),
+                                &["enter"],
                             ))
                             .child(
                                 IconButton::new("find-next", IconName::ArrowDown)
