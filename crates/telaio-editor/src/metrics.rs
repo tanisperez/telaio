@@ -32,6 +32,12 @@ pub const EDITOR_GUTTER_PADDING: f32 = 28.0;
 /// Space between the line numbers and the gutter's right edge.
 pub const EDITOR_GUTTER_RIGHT: f32 = 16.0;
 
+/// Width of the column of the gutter's icons, at its left.
+pub const EDITOR_GUTTER_ICONS: f32 = 18.0;
+
+/// Side of an icon of the gutter.
+pub const EDITOR_GUTTER_ICON_SIZE: f32 = 14.0;
+
 /// Space between the gutter and the text.
 pub const EDITOR_TEXT_PADDING: f32 = 4.0;
 

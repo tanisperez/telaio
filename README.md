@@ -292,6 +292,9 @@ let body = cx.new(|cx| {
   when `EditorEvent::VimChanged` arrives, and carries out `EditorEvent::VimCommand` (`:w`, `:q`).
 - **Menu**: `set_context_menu` gets the standard entries and the editor's `EditState` and returns
   the whole menu; `line_entries` adds Duplicate line and Delete line.
+- **Gutter icons**: `set_gutter_icons_column` keeps a column at the left of the gutter and
+  `set_gutter_icons` puts an arrow down (implemented below) or up (implements one above) on lines,
+  with a tooltip. They follow the edits, and a click sends `EditorEvent::GutterIcon`.
 - **Gutter marks**: `EditorState::git_marks` takes the marks (added, modified, deleted lines) the
   app computes, from git or anything else.
 - **Languages**: `telaio-syntax` has every grammar but JSON behind a Cargo feature of its name

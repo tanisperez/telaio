@@ -6,7 +6,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use telaio_text::Buffer;
+use telaio_text::{Buffer, LineEdit};
 
 /// What changed on a run of lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +38,45 @@ pub struct GitMarks {
     pub version: u64,
     /// In line order.
     pub marks: Arc<Vec<GutterMark>>,
+}
+
+/// What an icon of the gutter stands for, between a type or a method and what implements it
+/// (ted #218).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GutterIconKind {
+    /// Implemented or overridden below: an arrow down.
+    Implemented,
+    /// Implements or overrides one above: an arrow up.
+    Implements,
+}
+
+/// An icon of the gutter, on the left of a line's number. A click sends
+/// [`EditorEvent::GutterIcon`](crate::EditorEvent::GutterIcon) with its `id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GutterIcon {
+    /// 0 based. It follows the edits of the text.
+    pub line: usize,
+    pub kind: GutterIconKind,
+    /// The app's own number for it.
+    pub id: usize,
+    pub tooltip: Arc<str>,
+}
+
+/// Moves `icons` with an edit of the text. One on a line the edit removes goes with it; one on
+/// the line the edit starts in stays, unless a break is typed before the line's text: until the
+/// app sets them again, a line off.
+pub(crate) fn follow_edit(icons: &mut Vec<GutterIcon>, edit: LineEdit) {
+    let delta = edit.new_end as isize - edit.old_end as isize;
+    icons.retain_mut(|icon| {
+        if icon.line <= edit.start {
+            return true;
+        }
+        if icon.line < edit.old_end {
+            return false;
+        }
+        icon.line = icon.line.saturating_add_signed(delta);
+        true
+    });
 }
 
 /// The edit that puts the base's lines of `mark` back in `buffer`: a byte range and its new text.

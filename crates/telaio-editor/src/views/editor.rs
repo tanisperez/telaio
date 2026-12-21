@@ -31,7 +31,8 @@ use telaio_text::{EditKind, Position, SearchQuery, Selection};
 use super::change_panel::ChangePanel;
 use super::completion::{CompletionMenu, CompletionProvider, CompletionTrigger, ShowCompletion};
 use crate::metrics::{
-    EDITOR_GUTTER_PADDING, EDITOR_GUTTER_RIGHT, EDITOR_SCROLLBAR_WIDTH, EDITOR_TEXT_PADDING,
+    EDITOR_GUTTER_ICON_SIZE, EDITOR_GUTTER_ICONS, EDITOR_GUTTER_PADDING, EDITOR_GUTTER_RIGHT,
+    EDITOR_SCROLLBAR_WIDTH, EDITOR_TEXT_PADDING,
 };
 use crate::state::editor::{
     EditorState, Movement, PADDING_TOP, Viewport, column_for_expanded, expand_tabs, expanded_index,
@@ -40,7 +41,7 @@ use crate::state::editor::{
 use crate::state::find::{Find, STEP};
 use crate::state::fold::{MAX_CLOSER_LEN, markdown_blocks};
 use crate::state::guides::{GUIDE_LOOKAROUND, guides, line_indent};
-use crate::state::gutter::MarkKind;
+use crate::state::gutter::{GutterIcon, GutterIconKind, MarkKind};
 use crate::state::minimap::{
     EditorMeasures, LINE_HEIGHT as MINIMAP_LINE, MAX_COLUMNS as MINIMAP_COLUMNS, MinimapLayout,
     line_blocks,
@@ -533,6 +534,10 @@ pub struct EditorView {
     marked: Option<Range<usize>>,
     /// Whether the pointer is over the gutter: the chevrons of the blocks show then.
     gutter_hovered: bool,
+    /// Whether the gutter keeps a column for icons ([`Self::set_gutter_icons_column`]).
+    gutter_icons_column: bool,
+    /// The tooltip of the gutter's icon under the pointer: its line, its text and where.
+    gutter_tip: Option<(usize, SharedString, Point<Pixels>)>,
     /// While the Markdown blocks of the text are being found in the background.
     finding_blocks: bool,
     /// The text area's top left corner and line height in the last frame, for the input method's
@@ -670,6 +675,9 @@ pub enum EditorEvent {
     /// Ctrl+click (Cmd+click on macOS) on a link of [`EditorView::set_links`], at this byte
     /// offset: the app goes to its definition (ted #168). The cursor is already there.
     FollowLink { offset: usize },
+    /// A click on an icon of [`EditorView::set_gutter_icons`]: its `id`, and the bottom left
+    /// corner of the icon in the window, where a popup about it opens (ted #218).
+    GutterIcon { id: usize, position: Point<Pixels> },
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -746,6 +754,8 @@ impl EditorView {
             searching_occurrence: false,
             marked: None,
             gutter_hovered: false,
+            gutter_icons_column: false,
+            gutter_tip: None,
             finding_blocks: false,
             text_origin: Point::default(),
             line_height: px(20.0),
@@ -904,6 +914,24 @@ impl EditorView {
             ranges,
             version: self.state.buffer.version(),
         });
+        cx.notify();
+    }
+
+    /// Keeps a column at the left of the gutter for [`Self::set_gutter_icons`]. The app says so
+    /// as the document opens, so the text does not move when the icons arrive.
+    pub fn set_gutter_icons_column(&mut self, shown: bool, cx: &mut Context<Self>) {
+        if self.gutter_icons_column != shown {
+            self.gutter_icons_column = shown;
+            cx.notify();
+        }
+    }
+
+    /// Shows `icons` in the gutter's column in place of those set before (ted #218). They follow
+    /// the edits of the text; the app sets them again when it works them out anew. A click sends
+    /// [`EditorEvent::GutterIcon`].
+    pub fn set_gutter_icons(&mut self, icons: Vec<GutterIcon>, cx: &mut Context<Self>) {
+        self.state.set_gutter_icons(icons);
+        self.gutter_tip = None;
         cx.notify();
     }
 
@@ -1359,7 +1387,15 @@ impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_vim(cx);
         // The app's tooltip for the text under the pointer, below it as gpui's tooltips are.
-        let tooltip = self.hover.as_ref().map(|(_, text, position)| {
+        let gutter_tip = self
+            .gutter_tip
+            .as_ref()
+            .map(|(_, text, position)| (text, position));
+        let hover = self
+            .hover
+            .as_ref()
+            .map(|(_, text, position)| (text, position));
+        let tooltip = gutter_tip.or(hover).map(|(text, position)| {
             deferred(
                 anchored()
                     .position(*position + point(px(0.0), px(HOVER_OFFSET_Y)))
@@ -1861,6 +1897,8 @@ pub struct EditorLayout {
     /// The git change marks of the visible lines, in the gutter, with the index of each in the
     /// marks and whether its panel is open.
     git_marks: Vec<(Bounds<Pixels>, Hsla, usize, bool)>,
+    /// The icons of the visible lines, with their hitboxes.
+    gutter_icons: Vec<(GutterIcon, Bounds<Pixels>, Hitbox)>,
     /// The chevrons of the blocks on screen.
     fold_chevrons: Vec<FoldChevron>,
     /// The markers after the folded lines, which unfold them on click.
@@ -2011,6 +2049,10 @@ impl Element for EditorElement {
             px(digits * f32::from(char_width).ceil() + EDITOR_GUTTER_PADDING)
         } else {
             px(EDITOR_GUTTER_RIGHT)
+        };
+        let gutter_width = match self.editor.read(cx).gutter_icons_column {
+            true => gutter_width + px(EDITOR_GUTTER_ICONS),
+            false => gutter_width,
         };
         let gutter = Bounds::new(bounds.origin, size(gutter_width, bounds.size.height));
         let text_left = bounds.left() + gutter_width + px(EDITOR_TEXT_PADDING);
@@ -2598,6 +2640,29 @@ impl Element for EditorElement {
                 });
             }
 
+            // The app's icons, right of the change marks.
+            let mut gutter_icons = Vec::new();
+            if editor.gutter_icons_column && !state.gutter_icons.is_empty() {
+                let icons = &state.gutter_icons;
+                let left = gutter.left() + px(GIT_MARK_LEFT + GIT_MARK_WIDTH + 2.0);
+                let inset = (line_height - px(EDITOR_GUTTER_ICON_SIZE)) / 2.0;
+                for row in painted.iter().filter(|row| row.first) {
+                    let first = icons.partition_point(|icon| icon.line < row.line);
+                    let Some(icon) = icons.get(first).filter(|icon| icon.line == row.line) else {
+                        continue;
+                    };
+                    let bounds = Bounds::new(
+                        point(left, bounds.top() + row.y + inset),
+                        size(px(EDITOR_GUTTER_ICON_SIZE), px(EDITOR_GUTTER_ICON_SIZE)),
+                    );
+                    gutter_icons.push((
+                        icon.clone(),
+                        bounds,
+                        window.insert_hitbox(bounds.dilate(px(2.0)), HitboxBehavior::Normal),
+                    ));
+                }
+            }
+
             // The git change marks, only while the text is the one they were computed for.
             let mut git_marks = Vec::new();
             let open_change = editor.change_panel.as_ref().map(|panel| panel.index);
@@ -2970,6 +3035,7 @@ impl Element for EditorElement {
                 line_height,
                 numbers,
                 git_marks,
+                gutter_icons,
                 fold_chevrons,
                 fold_markers,
                 painted,
@@ -3170,6 +3236,25 @@ impl Element for EditorElement {
                 }
                 window.paint_quad(fill(*rect, *color));
             }
+            for (icon, bounds, hitbox) in &layout.gutter_icons {
+                window.set_cursor_style(CursorStyle::PointingHand, hitbox);
+                if hitbox.is_hovered(window) {
+                    let area = bounds.dilate(px(2.0));
+                    window.paint_quad(fill(area, palette.hover).corner_radii(px(4.0)));
+                }
+                let (shape, color) = match icon.kind {
+                    GutterIconKind::Implemented => (IconName::CircleArrowDown, palette.success),
+                    GutterIconKind::Implements => (IconName::CircleArrowUp, palette.accent_text),
+                };
+                let _ = window.paint_svg(
+                    *bounds,
+                    shape.path(),
+                    None,
+                    TransformationMatrix::unit(),
+                    color,
+                    cx,
+                );
+            }
             for (y, number) in &layout.numbers {
                 let origin = point(number_right - number.width, bounds.top() + *y);
                 let _ = number.paint(origin, line_height, TextAlign::Left, None, window, cx);
@@ -3290,6 +3375,12 @@ impl EditorElement {
                     .map(|marker| (marker.bounds, marker.line)),
             )
             .collect();
+        let icon_targets: Vec<(Bounds<Pixels>, GutterIcon)> = layout
+            .gutter_icons
+            .iter()
+            .map(|(icon, bounds, _)| (bounds.dilate(px(2.0)), icon.clone()))
+            .collect();
+        let icon_tips = icon_targets.clone();
         // What a click on a git change mark opens: the mark, widened to the gutter's edge and
         // to an easy height (ted #150).
         let change_targets: Vec<(Bounds<Pixels>, usize)> = layout
@@ -3332,6 +3423,7 @@ impl EditorElement {
                 if before != (editor.state.scroll_x, editor.state.scroll_y) {
                     // The text moved from under the tooltip.
                     editor.hover = None;
+                    editor.gutter_tip = None;
                     cx.notify();
                 }
             });
@@ -3392,6 +3484,23 @@ impl EditorElement {
         let editor = self.editor.clone();
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if !phase.bubble() || event.button != MouseButton::Left || !hitbox.is_hovered(window) {
+                return;
+            }
+            if let Some((bounds, icon)) = icon_targets
+                .iter()
+                .find(|(bounds, _)| bounds.contains(&event.position))
+            {
+                editor.update(cx, |editor, cx| {
+                    editor.hover = None;
+                    editor.gutter_tip = None;
+                    editor.close_completion(cx);
+                    cx.emit(EditorEvent::GutterIcon {
+                        id: icon.id,
+                        position: bounds.bottom_left(),
+                    });
+                    cx.notify();
+                });
+                cx.stop_propagation();
                 return;
             }
             if let Some((_, index)) = change_targets
@@ -3564,6 +3673,17 @@ impl EditorElement {
                 // A repaint only when it changes, so moving the pointer costs nothing otherwise.
                 if editor.gutter_hovered != over_gutter {
                     editor.gutter_hovered = over_gutter;
+                    cx.notify();
+                }
+                let tip = icon_tips
+                    .iter()
+                    .find(|(bounds, _)| over_gutter && bounds.contains(&event.position));
+                if editor.gutter_tip.as_ref().map(|(line, ..)| *line)
+                    != tip.map(|(_, icon)| icon.line)
+                {
+                    editor.gutter_tip = tip.map(|(bounds, icon)| {
+                        (icon.line, icon.tooltip.clone().into(), bounds.origin)
+                    });
                     cx.notify();
                 }
                 if let Some(start) = editor.column_start {

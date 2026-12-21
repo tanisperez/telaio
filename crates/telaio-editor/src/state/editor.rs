@@ -155,6 +155,8 @@ pub struct EditorState {
     pub syntax: Syntax,
     /// The git change marks of the gutter, for the file as saved (`state::gutter`).
     pub git_marks: Option<super::gutter::GitMarks>,
+    /// The icons of the gutter, by line ([`crate::EditorView::set_gutter_icons`]).
+    pub(crate) gutter_icons: Vec<super::gutter::GutterIcon>,
     /// Whether long lines wrap into rows (soft wrap), as the editor last decided from the
     /// settings and [`Self::wrap_override`]. While it does, `scroll_y` still counts one line
     /// height per line, whatever its rows: the scrollbar and the minimap stay cheap.
@@ -230,6 +232,7 @@ impl EditorState {
     pub fn set_text(&mut self, text: &str) {
         self.buffer = Buffer::from_text(text);
         self.folds = FoldMap::default();
+        self.gutter_icons.clear();
         self.history = History::default();
         self.anchor = None;
         self.others.clear();
@@ -250,15 +253,27 @@ impl EditorState {
         self.folds.buffer_line(self.display_lines() - 1)
     }
 
-    /// Follows the edits of the text in the folds and unfolds the ones that hide a cursor. Called
-    /// before anything reads them.
+    /// Puts `icons` in the gutter in place of those set before, and follows the edits from here.
+    pub(crate) fn set_gutter_icons(&mut self, mut icons: Vec<super::gutter::GutterIcon>) {
+        // The folds take the edits so far; the new icons are for the text as it is now.
+        self.sync_folds();
+        icons.sort_by_key(|icon| icon.line);
+        self.gutter_icons = icons;
+        if !self.gutter_icons.is_empty() {
+            self.buffer.track_line_edits(true);
+        }
+    }
+
+    /// Follows the edits of the text in the folds and the gutter's icons, and unfolds the ones
+    /// that hide a cursor. Called before anything reads them.
     pub fn sync_folds(&mut self) {
-        if self.folds.is_empty() {
+        if self.folds.is_empty() && self.gutter_icons.is_empty() {
             self.buffer.track_line_edits(false);
             return;
         }
         for edit in self.buffer.take_line_edits() {
             self.folds.apply(edit);
+            super::gutter::follow_edit(&mut self.gutter_icons, edit);
         }
         self.folds.reveal(self.cursor.line);
         for caret in &self.others {
@@ -2756,6 +2771,34 @@ mod tests {
         state.go_to(2, 0);
         assert!(state.folds.is_empty());
         assert_eq!(state.cursor.line, 2);
+    }
+
+    #[test]
+    fn gutter_icons_follow_the_edits() {
+        use super::super::gutter::{GutterIcon, GutterIconKind};
+        let icon = |line, id| GutterIcon {
+            line,
+            kind: GutterIconKind::Implemented,
+            id,
+            tooltip: "".into(),
+        };
+        let mut state = EditorState::new(Buffer::from_text("a\nb\nc\nd\n"));
+        state.set_gutter_icons(vec![icon(3, 1), icon(1, 0)]);
+        let lines = |state: &mut EditorState| {
+            state.sync_folds();
+            state
+                .gutter_icons
+                .iter()
+                .map(|icon| (icon.line, icon.id))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&mut state), [(1, 0), (3, 1)]);
+        // Two lines typed on the first one.
+        state.set_cursor(Position { line: 0, column: 1 }, false);
+        state.insert("\n\n", EditKind::Typing);
+        assert_eq!(lines(&mut state), [(3, 0), (5, 1)]);
+        state.set_text("other");
+        assert_eq!(lines(&mut state), []);
     }
 
     #[test]
