@@ -22,6 +22,7 @@ pub mod palette;
 pub mod syntax;
 pub mod theme;
 pub mod themes;
+pub mod translucency;
 
 /// telaio's version, from its `Cargo.toml`, for an app's About screen.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -33,3 +34,4 @@ pub use palette::{Palette, PaletteExt, Palettes, ShadowLayer, Tokens, Tone};
 pub use syntax::{SyntaxStyle, SyntaxTheme};
 pub use theme::{Fonts, ThemeChoice, ThemeFamily, apply, install};
 pub use themes::ColorTheme;
+pub use translucency::Translucency;

@@ -406,11 +406,11 @@ impl RenderOnce for DocumentTabs {
             let context_menu = item.context_menu;
             let middle_click_close = close_handler.clone();
 
-            // The selected tab's `bg` fill is opaque, and a hover style replaces it.
+            // The selected tab has a fill, and a hover style replaces it.
             let (hover, pressed) = if selected {
                 (
-                    palette.hover_over(palette.bg),
-                    palette.pressed_over(palette.bg),
+                    palette.hover_over(palette.ground),
+                    palette.pressed_over(palette.ground),
                 )
             } else {
                 (palette.hover, palette.pressed)
@@ -437,7 +437,7 @@ impl RenderOnce for DocumentTabs {
                     palette.fg_muted
                 })
                 .when(selected, |tab| {
-                    tab.bg(palette.bg).shadow(vec![
+                    tab.bg(palette.ground).shadow(vec![
                         BoxShadow::new(px(0.0), px(2.0), palette.accent).inset(),
                     ])
                 });
@@ -656,7 +656,7 @@ impl RenderOnce for DocumentTabs {
             .id(self.id)
             .relative()
             .h(px(DOCUMENT_TABS_HEIGHT))
-            .bg(palette.surface)
+            .bg(palette.chrome)
             .border_b_1()
             .border_color(palette.border)
             .when_some(bar_reorder, |bar, handler| {

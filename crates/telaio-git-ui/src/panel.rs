@@ -329,7 +329,7 @@ impl GitPanel {
         v_flex()
             .id("git-panel")
             .size_full()
-            .bg(palette.surface)
+            .bg(palette.chrome)
             .child(header)
             .child(self.render_git_body(&palette, cx))
             .children(self.render_commit_box(&palette, cx))

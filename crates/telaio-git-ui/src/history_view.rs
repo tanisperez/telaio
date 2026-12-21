@@ -983,7 +983,7 @@ impl Render for HistoryView {
             .h_full()
             .border_r_1()
             .border_color(palette.border)
-            .bg(palette.surface)
+            .bg(palette.chrome)
             .child(self.render_message(&palette, cx))
             .child(self.render_files(&palette, cx))
             .when(matches!(self.detail, Some(Ok(_))), |left| {
@@ -1040,7 +1040,7 @@ impl Render for HistoryView {
         v_flex()
             .id("history-view")
             .size_full()
-            .bg(palette.bg)
+            .bg(palette.sheet)
             .child(self.render_toolbar(&palette, cx))
             .child(body)
     }

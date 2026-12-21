@@ -15,6 +15,7 @@ use gpui_kit::{App, SharedString, Window};
 use crate::fonts;
 use crate::palette::{Palettes, Tokens, theme_colors_and_highlight};
 use crate::syntax::SyntaxTheme;
+use crate::translucency::{Translucency, clear_root_background};
 
 /// General radius for gpui-kit's own stock widgets (inputs, buttons), matching the design's
 /// radius scale ([`crate::metrics::RADIUS_MD`]).
@@ -72,6 +73,10 @@ pub struct ThemeFamily {
     pub syntax_dark: SyntaxTheme,
     /// The UI and monospace fonts.
     pub fonts: Fonts,
+    /// Whether the window has square corners on Linux, where telaio rounds them.
+    pub square_corners: bool,
+    /// How much of the desktop shows behind the window, `None` for an opaque one.
+    pub translucency: Option<Translucency>,
 }
 
 impl ThemeFamily {
@@ -84,6 +89,8 @@ impl ThemeFamily {
             syntax_light: SyntaxTheme::default(),
             syntax_dark: SyntaxTheme::default(),
             fonts: Fonts::default(),
+            square_corners: false,
+            translucency: None,
         }
     }
 
@@ -104,6 +111,18 @@ impl ThemeFamily {
     /// Replaces the fonts.
     pub fn fonts(mut self, fonts: Fonts) -> Self {
         self.fonts = fonts;
+        self
+    }
+
+    /// Gives the window square corners on Linux. No effect elsewhere: the system draws them.
+    pub fn square_corners(mut self, square: bool) -> Self {
+        self.square_corners = square;
+        self
+    }
+
+    /// Lets the desktop show behind the window. See [`crate::translucency`].
+    pub fn translucency(mut self, translucency: Option<Translucency>) -> Self {
+        self.translucency = translucency;
         self
     }
 
@@ -144,7 +163,7 @@ impl ThemeFamily {
             "mono_font.size": self.fonts.mono_size,
             "radius": GENERAL_RADIUS,
             "radius.lg": LARGE_RADIUS,
-            "window.radius": WINDOW_RADIUS,
+            "window.radius": if self.square_corners { 0 } else { WINDOW_RADIUS },
             "colors": colors,
             "highlight": highlight,
         })
@@ -233,6 +252,7 @@ impl ThemeChoice {
             ThemeChoice::Light => Theme::change(ThemeMode::Light, window, cx),
             ThemeChoice::Dark => Theme::change(ThemeMode::Dark, window, cx),
         }
+        clear_root_background(cx);
     }
 }
 
@@ -256,6 +276,18 @@ mod tests {
         assert!(!theme_set.themes[0].mode.is_dark());
         assert_eq!(theme_set.themes[1].name.as_ref(), "Postino Dark");
         assert!(theme_set.themes[1].mode.is_dark());
+    }
+
+    #[test]
+    fn square_corners_take_the_radius_off_both_modes() {
+        let radius = |family: &ThemeFamily, mode: usize| {
+            family.to_json()["themes"][mode]["window.radius"].clone()
+        };
+        let family = ThemeFamily::new("Postino");
+        assert_eq!(radius(&family, 0), WINDOW_RADIUS);
+        let family = family.square_corners(true);
+        assert_eq!(radius(&family, 0), 0);
+        assert_eq!(radius(&family, 1), 0);
     }
 
     #[test]

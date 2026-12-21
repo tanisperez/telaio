@@ -306,3 +306,10 @@ pub const SWITCHER_FILTER_MARGINS: f32 = 8.0;
 pub const SCROLLBAR_GUTTER: f32 = 12.0;
 
 pub const SWITCHER_SCROLLBAR_GUTTER: f32 = 12.0;
+
+/// Height of a [`crate::components::NoticeButton`].
+pub const NOTICE_BUTTON_HEIGHT: f32 = 26.0;
+/// Text size of a [`crate::components::NoticeButton`].
+pub const NOTICE_BUTTON_TEXT_SIZE: f32 = 12.5;
+/// Icon size of a [`crate::components::NoticeButton`].
+pub const NOTICE_BUTTON_ICON_SIZE: f32 = 13.0;

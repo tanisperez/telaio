@@ -96,6 +96,36 @@ _version: 2
   es: "Notas de la versión"
   gl: "Notas da versión"
   it: "Note di rilascio"
+"telaio_app.update.button.ready":
+  en: "Update to %{version}"
+  es: "Actualizar a %{version}"
+  gl: "Actualizar a %{version}"
+  it: "Aggiorna alla %{version}"
+"telaio_app.update.button.available":
+  en: "Version %{version}"
+  es: "Versión %{version}"
+  gl: "Versión %{version}"
+  it: "Versione %{version}"
+"telaio_app.update.button.title":
+  en: "%{app} %{version} is ready"
+  es: "%{app} %{version} está lista"
+  gl: "%{app} %{version} está lista"
+  it: "%{app} %{version} è pronta"
+"telaio_app.update.button.restart":
+  en: "Restart now"
+  es: "Reiniciar ahora"
+  gl: "Reiniciar agora"
+  it: "Riavvia ora"
+"telaio_app.update.button.download":
+  en: "Open the download page"
+  es: "Abrir la descarga"
+  gl: "Abrir a descarga"
+  it: "Apri la pagina di download"
+"telaio_app.update.button.copy_command":
+  en: "Copy the update command"
+  es: "Copiar el comando para actualizar"
+  gl: "Copiar o comando para actualizar"
+  it: "Copia il comando di aggiornamento"
 "telaio_app.update.checking":
   en: "Checking for updates..."
   es: "Buscando actualizaciones..."
