@@ -1290,7 +1290,7 @@ impl DiffView {
             .id("diff-view")
             .relative()
             .size_full()
-            .bg(palette.bg)
+            .bg(palette.sheet)
             .track_focus(&self.focus)
             .key_context(DIFF_KEY_CONTEXT)
             .on_action(

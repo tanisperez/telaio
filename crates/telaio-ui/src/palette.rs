@@ -14,6 +14,7 @@ use gpui_kit::{App, BoxShadow, Global, Hsla, Rgba, px};
 
 use crate::syntax::SyntaxTheme;
 use crate::theme::ThemeFamily;
+use crate::translucency::Translucency;
 
 /// The raw string values of one theme mode: `#rrggbb`, or `#rrggbbaa` for a translucent color.
 ///
@@ -219,6 +220,15 @@ pub struct Palette {
     pub bg: Hsla,
     /// Sidebar, title bar and tab bar background.
     pub surface: Hsla,
+    /// What the window's frame paints: `surface`, with the frame's opacity in a translucent
+    /// window. See [`crate::translucency`].
+    pub chrome: Hsla,
+    /// What the app paints once under its content: `bg`, with the content's opacity in a
+    /// translucent window.
+    pub ground: Hsla,
+    /// The background of a view that sits on [`Self::ground`]: `bg`, clear in a translucent
+    /// window.
+    pub sheet: Hsla,
     /// Inputs, cards and the code editor background.
     pub raised: Hsla,
     /// Menus, popovers and modals background (their own surface fill, JSON key
@@ -343,6 +353,9 @@ impl Palette {
             dark,
             bg: hex(tokens.bg),
             surface: hex(tokens.surface),
+            chrome: hex(tokens.surface),
+            ground: hex(tokens.bg),
+            sheet: hex(tokens.bg),
             raised: hex(tokens.raised),
             overlay: hex(tokens.overlay),
             scrim: hex(tokens.scrim),
@@ -406,6 +419,22 @@ impl Palette {
     pub fn with_syntax(mut self, syntax: SyntaxTheme) -> Self {
         self.syntax = syntax;
         self
+    }
+
+    /// The same palette for a window with `translucency`. `None`, or one that lets nothing
+    /// through, changes nothing.
+    pub fn with_translucency(mut self, translucency: Option<Translucency>) -> Self {
+        if let Some(translucency) = translucency.filter(|translucency| !translucency.is_opaque()) {
+            self.chrome = self.surface.opacity(translucency.chrome);
+            self.ground = self.bg.opacity(translucency.content);
+            self.sheet = self.bg.opacity(0.0);
+        }
+        self
+    }
+
+    /// Whether the desktop shows behind the window.
+    pub fn is_translucent(&self) -> bool {
+        self.sheet.a < 1.0
     }
 
     /// The color of the tree-sitter `capture`, as the editor paints it: the capture's own entry,
@@ -477,8 +506,16 @@ impl Palettes {
     /// Both palettes of `family`, its syntax colors included.
     pub fn from_family(family: &ThemeFamily) -> Self {
         Self {
-            light: Rc::new(Palette::new(&family.light, false).with_syntax(family.syntax_light)),
-            dark: Rc::new(Palette::new(&family.dark, true).with_syntax(family.syntax_dark)),
+            light: Rc::new(
+                Palette::new(&family.light, false)
+                    .with_syntax(family.syntax_light)
+                    .with_translucency(family.translucency),
+            ),
+            dark: Rc::new(
+                Palette::new(&family.dark, true)
+                    .with_syntax(family.syntax_dark)
+                    .with_translucency(family.translucency),
+            ),
         }
     }
 }

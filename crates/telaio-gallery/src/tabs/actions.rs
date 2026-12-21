@@ -9,9 +9,9 @@ use telaio_ui::PaletteExt as _;
 
 use telaio_ui::components::OpenOnClickExt as _;
 use telaio_ui::components::{
-    DangerButton, GhostButton, IconButton, PrimaryButton, SecondaryButton, menu_choice_item,
-    menu_described_item, menu_shortcut_item, menu_toggle_item, rich_menu_width, select_label_row,
-    select_trigger,
+    DangerButton, GhostButton, IconButton, NoticeButton, PrimaryButton, SecondaryButton,
+    menu_choice_item, menu_described_item, menu_shortcut_item, menu_toggle_item, rich_menu_width,
+    select_label_row, select_trigger,
 };
 use telaio_ui::metrics::RADIUS_LG;
 
@@ -54,11 +54,31 @@ impl Gallery {
             .w_full()
             .gap_6()
             .child(section("Buttons", self.render_buttons(cx)))
+            .child(section("Notice button", self.render_notice_buttons(cx)))
             .child(section("Icon buttons", self.render_icon_buttons(cx)))
             .child(section("Menus", self.render_menus(cx)))
             .child(section("Rich menu rows", self.render_rich_menus(cx)))
             .child(section("Searchable menu", self.render_searchable_menu(cx)))
             .child(section("Workspace switcher", self.render_switcher(cx)))
+    }
+
+    /// Notice buttons: the pending update of a title bar, with a menu and with a plain click. They
+    /// pulse when the tab opens.
+    fn render_notice_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let click = Self::click_record(cx, "Notice clicked");
+        h_flex()
+            .gap_2()
+            .child(
+                NoticeButton::new("notice-menu", "Update to 2.0.0")
+                    .icon(IconName::RefreshCw)
+                    .menu(|menu, _, _| menu.label("Restart now").label("Release notes")),
+            )
+            .child(
+                NoticeButton::new("notice-click", "Version 2.0.0")
+                    .icon(gpui_kit::assets::IconName::Download)
+                    .tooltip("Open the download page")
+                    .on_click(move |window, cx| click(&ClickEvent::default(), window, cx)),
+            )
     }
 
     /// Buttons: the four kinds, with an icon, a key hint, disabled, other heights and full width.

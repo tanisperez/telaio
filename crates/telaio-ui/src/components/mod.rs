@@ -25,6 +25,7 @@ pub mod menu_entries;
 pub mod menu_rows;
 pub mod menu_trigger;
 pub mod modal;
+pub mod notice_button;
 pub mod number_stepper;
 pub mod progress_bar;
 pub mod scrollbar;
@@ -87,6 +88,7 @@ pub use modal::{
     modal_header, modal_header_with_icon, modal_header_without_close, modal_hints,
     open_confirm_dialog,
 };
+pub use notice_button::NoticeButton;
 pub use number_stepper::NumberStepper;
 pub use progress_bar::ProgressBar;
 pub use scrollbar::ScrollbarOverlay;

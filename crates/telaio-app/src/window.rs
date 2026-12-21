@@ -25,6 +25,8 @@ use gpui_kit::component::TitleBar;
 use gpui_kit::component::theme::Theme;
 use gpui_kit::*;
 
+use telaio_ui::PaletteExt as _;
+
 use crate::AppIdentity;
 
 /// Width of the frame border gpui-kit draws around a client decorated window (`BORDER_SIZE` in
@@ -92,7 +94,14 @@ impl<E: Styled> WindowCorners for E {}
 /// rounds them with the window's own radii, so on Linux its background reaches over the border's
 /// curve and the corner looks blurred. Use this instead of `TitleBar::new()` in every app.
 pub fn title_bar(window: &Window, cx: &App) -> TitleBar {
-    TitleBar::new().window_top_corners(window, cx)
+    let palette = cx.palette();
+    let bar = TitleBar::new().window_top_corners(window, cx);
+    // gpui-kit mixes the bar's color itself, opaque.
+    if palette.is_translucent() {
+        bar.bg(palette.chrome)
+    } else {
+        bar
+    }
 }
 
 /// The window size used when the OS reports no display at the time the window opens.
@@ -189,6 +198,7 @@ pub fn follow_system_appearance(
         .observe_window_appearance(move |window, cx| {
             if follows_system(cx) {
                 Theme::sync_system_appearance(Some(window), cx);
+                telaio_ui::translucency::clear_root_background(cx);
             }
         })
         .detach();

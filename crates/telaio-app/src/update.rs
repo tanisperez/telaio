@@ -1,6 +1,7 @@
 //! The in-app updater's window side, over `telaio-update` (feature `update`): [`Updater`], an
 //! entity with the state of the checks that runs them on the background executor, and
-//! [`status_item`], the discreet "ready, restart" or "available" item of the status bar.
+//! [`title_bar_button`], the notice of a pending update in the title bar. [`status_item`] is the
+//! older, discreet notice of the status bar.
 //!
 //! The automatic checks are the first [`flow::STARTUP_DELAY`] after startup, then one every
 //! [`flow::RECHECK_INTERVAL`] while the window stays open and nothing was found: one timer, so an
@@ -14,13 +15,14 @@
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{Icon, Sizable as _, WindowExt as _, h_flex};
+use gpui_kit::component::{Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
-use telaio_ui::Palette;
-use telaio_ui::components::{ConfirmDialog, open_confirm_dialog};
+use telaio_ui::components::{ConfirmDialog, NoticeButton, open_confirm_dialog, rich_menu_width};
+use telaio_ui::{Palette, PaletteExt as _};
 use telaio_update::flow::{
     self, CheckOutcome, InstallOutcome, ManualUpdate, ReadyUpdate, UpdateEnv, UpdateState,
 };
@@ -457,5 +459,101 @@ pub fn status_item(
                     .on_click(move |_, _, cx| cx.open_url(&notes_url)),
             )
             .into_any_element(),
+    )
+}
+
+/// Width of the menu of [`title_bar_button`].
+const MENU_WIDTH: f32 = 290.0;
+
+/// The pending update as an accent button for the right of the title bar, which pulses when it
+/// appears (ted #213). "Update to X" opens a menu with Restart now and Release notes; for a copy
+/// that downloads nothing, "Version X" opens the download or copies the install command. `None`
+/// while no update was found.
+///
+/// `after_restart` is the line under the menu's title, what the restart keeps (the folder that is
+/// open), and `unsaved` tells whether restarting would lose changes, so it asks first.
+pub fn title_bar_button(
+    updater: &Entity<Updater>,
+    unsaved: bool,
+    after_restart: Option<SharedString>,
+    cx: &App,
+) -> Option<NoticeButton> {
+    let read = updater.read(cx);
+    let ready = read.ready()?;
+    let version = ready.version.as_str();
+    let id = format!("title-bar-update-{version}");
+    let notes_url = ready.notes_url.clone();
+    let weak = updater.downgrade();
+    if ready.is_manual_download() {
+        let script = read.manual_update() == ManualUpdate::InstallScript;
+        let tooltip = if script {
+            t!("telaio_app.update.button.copy_command")
+        } else {
+            t!("telaio_app.update.button.download")
+        };
+        return Some(
+            NoticeButton::new(
+                id,
+                t!("telaio_app.update.button.available", version = version),
+            )
+            .icon(IconName::Download)
+            .tooltip(tooltip)
+            .on_click(move |window, cx| {
+                if script {
+                    let _ = weak.update(cx, |updater, cx| updater.copy_install_command(window, cx));
+                } else {
+                    cx.open_url(&notes_url);
+                }
+            }),
+        );
+    }
+    let title = SharedString::from(t!(
+        "telaio_app.update.button.title",
+        app = read.setup.config.app_name,
+        version = version
+    ));
+    Some(
+        NoticeButton::new(id, t!("telaio_app.update.button.ready", version = version))
+            .icon(IconName::RefreshCw)
+            .menu(move |menu, _, _| {
+                let (weak, notes_url) = (weak.clone(), notes_url.clone());
+                let (title, detail) = (title.clone(), after_restart.clone());
+                rich_menu_width(menu, MENU_WIDTH)
+                    .item(
+                        PopupMenuItem::element(move |_, cx| {
+                            let palette = cx.palette();
+                            v_flex()
+                                .py(px(4.0))
+                                .gap(px(2.0))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(palette.fg)
+                                        .child(title.clone()),
+                                )
+                                .children(detail.clone().map(|detail| {
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(palette.fg_muted)
+                                        .child(detail)
+                                }))
+                        })
+                        .disabled(true),
+                    )
+                    .separator()
+                    .item(
+                        PopupMenuItem::new(t!("telaio_app.update.button.restart")).on_click(
+                            move |_, window, cx| {
+                                let _ = weak.update(cx, |updater, cx| {
+                                    updater.request_restart(unsaved, window, cx)
+                                });
+                            },
+                        ),
+                    )
+                    .item(
+                        PopupMenuItem::new(t!("telaio_app.update.status.notes"))
+                            .on_click(move |_, _, cx| cx.open_url(&notes_url)),
+                    )
+            }),
     )
 }

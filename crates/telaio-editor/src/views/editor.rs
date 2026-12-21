@@ -3023,7 +3023,7 @@ impl Element for EditorElement {
         window.set_cursor_style(text_cursor, &layout.text_hitbox);
         window.set_cursor_style(CursorStyle::Arrow, &layout.gutter_hitbox);
 
-        window.paint_quad(fill(bounds, palette.bg));
+        window.paint_quad(fill(bounds, palette.sheet));
         // A half visible row at the top or the bottom must not spill over the title bar or the
         // status bar, so everything per row is clipped to the editor.
         let editor_mask = ContentMask { bounds };
