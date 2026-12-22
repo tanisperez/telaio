@@ -313,3 +313,8 @@ pub const NOTICE_BUTTON_HEIGHT: f32 = 26.0;
 pub const NOTICE_BUTTON_TEXT_SIZE: f32 = 12.5;
 /// Icon size of a [`crate::components::NoticeButton`].
 pub const NOTICE_BUTTON_ICON_SIZE: f32 = 13.0;
+
+/// A `Splitter` drawn as a line: the band around it that takes the pointer, and how thick the
+/// line is while it is dragged.
+pub const SPLITTER_LINE_BAND: f32 = 9.0;
+pub const SPLITTER_LINE_DRAGGED: f32 = 2.0;

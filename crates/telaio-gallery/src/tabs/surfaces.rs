@@ -217,6 +217,7 @@ impl Gallery {
             .child(div().flex_1().child(pane("Bottom")))
             .child(
                 Splitter::new("gallery-split-rows", Axis::Vertical)
+                    .line()
                     .at(px(self.split_height))
                     .dragging(self.split_drag == Some(Axis::Vertical))
                     .on_press(cx.listener(|this, _, _, cx| {

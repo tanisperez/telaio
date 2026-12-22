@@ -21,6 +21,9 @@ use gpui_kit::component::resizable::resize_handle;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::PaletteExt as _;
+use crate::metrics::{SPLITTER_LINE_BAND, SPLITTER_LINE_DRAGGED};
+
 /// Where the pointer is during a drag of a [`Splitter`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SplitterDrag {
@@ -75,6 +78,7 @@ pub struct Splitter {
     axis: Axis,
     at: Length,
     dragging: bool,
+    line: bool,
     on_press: Option<PressHandler>,
     on_drag: Option<DragHandler>,
     on_release: Option<DragHandler>,
@@ -90,6 +94,7 @@ impl Splitter {
             axis,
             at: px(0.0).into(),
             dragging: false,
+            line: false,
             on_press: None,
             on_drag: None,
             on_release: None,
@@ -109,6 +114,13 @@ impl Splitter {
     /// splitter listens for the moves and the release.
     pub fn dragging(mut self, dragging: bool) -> Self {
         self.dragging = dragging;
+        self
+    }
+
+    /// Draws the line itself, without the pill: a hairline that takes the accent while it is
+    /// dragged. For a line too short for the pill, such as between two columns of a header.
+    pub fn line(mut self) -> Self {
+        self.line = true;
         self
     }
 
@@ -150,21 +162,26 @@ impl ParentElement for Splitter {
 }
 
 impl RenderOnce for Splitter {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let line = match self.axis {
             Axis::Horizontal => div().absolute().top_0().bottom_0().left(self.at).w(px(0.0)),
             Axis::Vertical => div().absolute().left_0().right_0().top(self.at).h(px(0.0)),
         };
         let on_press = self.on_press;
-        let handle = resize_handle::<(), Empty>(self.id, self.axis).on_mouse_down(
-            MouseButton::Left,
-            move |event, window, cx| {
-                cx.stop_propagation();
-                if let Some(on_press) = &on_press {
-                    on_press(event, window, cx);
-                }
-            },
-        );
+        let press = move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            if let Some(on_press) = &on_press {
+                on_press(event, window, cx);
+            }
+        };
+        let handle = match self.line {
+            true => line_handle(self.id, self.axis, self.dragging, cx)
+                .on_mouse_down(MouseButton::Left, press)
+                .into_any_element(),
+            false => resize_handle::<(), Empty>(self.id, self.axis)
+                .on_mouse_down(MouseButton::Left, press)
+                .into_any_element(),
+        };
         let tracker = self
             .dragging
             .then(|| drag_tracker(self.axis, self.on_drag, self.on_release));
@@ -175,6 +192,45 @@ impl RenderOnce for Splitter {
             .inset_0()
             .children(tracker)
             .child(line.child(handle).children(self.children))
+    }
+}
+
+/// The handle of [`Splitter::line`]: a band that takes the pointer, centered on the line.
+fn line_handle(id: ElementId, axis: Axis, dragging: bool, cx: &App) -> Stateful<Div> {
+    let palette = cx.palette();
+    let (thickness, color) = match dragging {
+        true => (SPLITTER_LINE_DRAGGED, palette.accent),
+        false => (1.0, palette.border_strong),
+    };
+    let hovered = palette.fg_subtle;
+    let group = SharedString::from(format!("splitter-{id}"));
+    let line = div().flex_none().bg(color).when(!dragging, |line| {
+        line.group_hover(group.clone(), move |style| style.bg(hovered))
+    });
+    let band = div()
+        .id(id)
+        .group(group)
+        .absolute()
+        .flex()
+        .justify_center()
+        .occlude();
+    let start = px(-SPLITTER_LINE_BAND / 2.0);
+    match axis {
+        Axis::Horizontal => band
+            .top_0()
+            .bottom_0()
+            .left(start)
+            .w(px(SPLITTER_LINE_BAND))
+            .cursor(CursorStyle::ResizeLeftRight)
+            .child(line.h_full().w(px(thickness))),
+        Axis::Vertical => band
+            .flex_col()
+            .left_0()
+            .right_0()
+            .top(start)
+            .h(px(SPLITTER_LINE_BAND))
+            .cursor(CursorStyle::ResizeUpDown)
+            .child(line.w_full().h(px(thickness))),
     }
 }
 
@@ -258,11 +314,17 @@ mod tests {
     struct Panes {
         width: f32,
         dragging: bool,
+        line: bool,
         releases: usize,
     }
 
     impl Render for Panes {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let splitter = Splitter::new("panes", Axis::Horizontal);
+            let splitter = match self.line {
+                true => splitter.line(),
+                false => splitter,
+            };
             let panes = div()
                 .relative()
                 .size_full()
@@ -277,7 +339,7 @@ mod tests {
                         .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
                 )
                 .child(
-                    Splitter::new("panes", Axis::Horizontal)
+                    splitter
                         .at(px(self.width))
                         .dragging(self.dragging)
                         .on_press(cx.listener(|this, _, _, cx| {
@@ -303,6 +365,7 @@ mod tests {
         let (view, cx) = cx.add_window_view(|_, _| Panes {
             width: 100.,
             dragging: false,
+            line: false,
             releases: 0,
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -394,5 +457,19 @@ mod tests {
         assert_eq!(drag(50., 200.).share(), 0.25);
         assert_eq!(drag(-10., 200.).share(), -0.05);
         assert_eq!(drag(50., 0.).share(), 0.);
+    }
+
+    #[gpui_kit::test]
+    fn a_line_drags_as_the_pill_does(cx: &mut TestAppContext) {
+        let (view, cx) = window(cx);
+        view.update(cx, |view, cx| {
+            view.line = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        drag_to(cx, 160.);
+        assert_eq!(view.read_with(cx, |view, _| view.width), 160.);
+        cx.simulate_mouse_up(at(160.), MouseButton::Left, Default::default());
+        assert!(!view.read_with(cx, |view, _| view.dragging));
     }
 }
