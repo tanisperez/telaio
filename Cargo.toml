@@ -97,6 +97,6 @@ unwrap_used = "warn"
 expect_used = "warn"
 
 [workspace.lints.rust]
-# `deny`, not `forbid`, so a single function may opt out with `#[allow(unsafe_code)]`: the Windows
-# `AttachConsole` call of `telaio_app::cli::attach_parent_console`.
+# `deny`, not `forbid`, so two pieces of Windows may opt out with `#[allow(unsafe_code)]`: the
+# `AttachConsole` call of `telaio_app::cli::attach_parent_console`, and `telaio_app::shell_window`.
 unsafe_code = "deny"

@@ -13,6 +13,8 @@
 //! - [`features`]: built-in features that can be turned off, and their Settings page.
 //! - [`whats_new`]: the What's new tab, from the release notes the app embeds.
 //! - `update` (feature `update`): the in-app updater's entity and status bar item.
+//! - `shell_window` (feature `shell-window`, only on Windows): being the file manager that "Show in
+//!   folder" finds.
 //! - [`plural!`]: the text of a plural key, from the calling crate's translations.
 //!
 //! The pieces are independent and composable: nothing here owns `main`.
@@ -32,6 +34,8 @@ pub mod logging;
 pub mod number;
 pub mod paths;
 mod plural;
+#[cfg(all(windows, feature = "shell-window"))]
+pub mod shell_window;
 #[cfg(feature = "update")]
 pub mod update;
 pub mod whats_new;

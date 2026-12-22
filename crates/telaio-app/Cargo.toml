@@ -29,9 +29,23 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
 ] }
+# The window of `shell_window`: the version gpui already builds.
+windows = { version = "0.62.2", optional = true, features = [
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Controls",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# Named by the code that the `implement` macro of `windows` writes.
+windows-core = { version = "0.62.2", optional = true }
 
 [features]
 update = ["dep:telaio-update"]
+# Being asked to select a file by "Show in folder" on Windows, for a file manager.
+shell-window = ["dep:windows", "dep:windows-core"]
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -180,6 +180,9 @@ repository URL.
   (once after an update to a stable version, never on a first install), `link_issues` turns
   `#123` into links, and `WhatsNewView` renders the notes the app embeds from
   `release-notes/X.Y.Z.md` with its `build.rs`, emitting `WhatsNewEvent::ShowAfterUpdate`.
+- `shell_window` (feature `shell-window`, only on Windows): for a file manager. `answer` registers a
+  hidden window for a folder in `IShellWindows` during some seconds, and gives each file that
+  another application shows with "Show in folder". It blocks: run it on a thread of its own.
 - `plural!`: the text of a `<key>.one` / `<key>.other` pair for a count, read from the calling
   crate's own translations, with the count written as the language writes numbers.
 - `features`: built-in features that can be turned off. The app's enum implements `Feature` (key,
