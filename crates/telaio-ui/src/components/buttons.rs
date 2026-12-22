@@ -24,8 +24,11 @@
 //! .active(palette.pressed))` instead, for the same `hover`/`pressed` tokens every hand-rolled
 //! row and icon button already uses (`IconButton`, tree rows, ...), rather than `Ghost`'s own accent-tinted hover.
 
+use std::rc::Rc;
+
 use gpui_kit::IntoElement;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::dialog::Confirm;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -71,11 +74,12 @@ struct ButtonSpec {
     min_width: Option<f32>,
     full_width: bool,
     disabled: bool,
+    autofocus: bool,
     on_click: Option<ClickHandler>,
 }
 
 /// A boxed click handler, factored out because clippy's `type_complexity` flags the inline form.
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 impl ButtonSpec {
     fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
@@ -88,13 +92,30 @@ impl ButtonSpec {
             min_width: None,
             full_width: false,
             disabled: false,
+            autofocus: false,
             on_click: None,
         }
     }
 
     /// Renders `self` as a gpui-kit [`Button`] with `apply` picking the variant (and, through it,
     /// every color: this no longer takes `bg`/`fg` params, see the module doc comment).
-    fn render(self, cx: &mut App, apply: impl FnOnce(Button) -> Button) -> Button {
+    fn render(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        apply: impl FnOnce(Button) -> Button,
+    ) -> Button {
+        let focus = self.autofocus.then(|| {
+            let key = ElementId::from((self.id.clone(), "autofocus"));
+            window
+                .use_keyed_state(key, cx, |window, cx| {
+                    let focus = cx.focus_handle();
+                    focus.focus(window, cx);
+                    focus
+                })
+                .read(cx)
+                .clone()
+        });
         let key_hint_font = cx.theme().mono_font_family.clone();
         let mut button = apply(Button::new(self.id))
             .h(px(self.height))
@@ -119,8 +140,19 @@ impl ButtonSpec {
                     .child(hint),
             );
         }
+        if let Some(focus) = &focus {
+            button = button.track_focus(focus);
+        }
         if let Some(handler) = self.on_click {
+            let on_enter = handler.clone();
             button = button.on_click(move |event, window, cx| handler(event, window, cx));
+            // A dialog binds Enter to its `Confirm`, which would run the confirm button whatever
+            // has the focus: Enter on Cancel would delete. It reaches the focused button first.
+            if !self.disabled {
+                button = button.on_action(move |_: &Confirm, window, cx| {
+                    on_enter(&ClickEvent::default(), window, cx);
+                });
+            }
         }
         button
     }
@@ -176,25 +208,31 @@ impl PrimaryButton {
         self
     }
 
+    /// Gives the button the focus when it comes on screen, such as the safe answer of a dialog.
+    pub fn autofocus(mut self) -> Self {
+        self.spec.autofocus = true;
+        self
+    }
+
     /// Sets the click handler.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.spec.on_click = Some(Box::new(handler));
+        self.spec.on_click = Some(Rc::new(handler));
         self
     }
 }
 
 impl RenderOnce for PrimaryButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (color, disabled, full_width) = (
             cx.palette().accent,
             self.spec.disabled,
             self.spec.full_width,
         );
         with_hover_glow(
-            self.spec.render(cx, |button| button.primary()),
+            self.spec.render(window, cx, |button| button.primary()),
             color,
             disabled,
             full_width,
@@ -246,21 +284,27 @@ impl SecondaryButton {
         self
     }
 
+    /// Gives the button the focus when it comes on screen, such as the safe answer of a dialog.
+    pub fn autofocus(mut self) -> Self {
+        self.spec.autofocus = true;
+        self
+    }
+
     /// Sets the click handler.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.spec.on_click = Some(Box::new(handler));
+        self.spec.on_click = Some(Rc::new(handler));
         self
     }
 }
 
 impl RenderOnce for SecondaryButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = cx.palette();
         self.spec
-            .render(cx, |button| button.secondary())
+            .render(window, cx, |button| button.secondary())
             .border_1()
             .border_color(palette.border_strong)
     }
@@ -304,20 +348,21 @@ impl GhostButton {
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.spec.on_click = Some(Box::new(handler));
+        self.spec.on_click = Some(Rc::new(handler));
         self
     }
 }
 
 impl RenderOnce for GhostButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = cx.palette();
         let custom = ButtonCustomVariant::new(cx)
             .color(palette.bg.opacity(0.0))
             .foreground(palette.fg_muted)
             .hover(palette.hover)
             .active(palette.pressed);
-        self.spec.render(cx, move |button| button.custom(custom))
+        self.spec
+            .render(window, cx, move |button| button.custom(custom))
     }
 }
 
@@ -398,20 +443,20 @@ impl DangerButton {
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.spec.on_click = Some(Box::new(handler));
+        self.spec.on_click = Some(Rc::new(handler));
         self
     }
 }
 
 impl RenderOnce for DangerButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (color, disabled, full_width) = (
             cx.palette().danger,
             self.spec.disabled,
             self.spec.full_width,
         );
         with_hover_glow(
-            self.spec.render(cx, |button| button.danger()),
+            self.spec.render(window, cx, |button| button.danger()),
             color,
             disabled,
             full_width,

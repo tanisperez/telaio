@@ -55,10 +55,14 @@ pub struct DocumentTab {
     on_click: Option<TabHandler>,
     on_close: Option<TabHandler>,
     context_menu: Option<MenuBuilder>,
+    drops: Vec<DropTarget>,
 }
 
 /// Builds a tab's right-click menu, when it opens.
 type MenuBuilder = Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>;
+
+/// Makes a tab take what is dropped on it, lit with the color while it is over it.
+type DropTarget = Box<dyn FnOnce(Stateful<Div>, Hsla) -> Stateful<Div>>;
 
 /// A tab click handler, factored out because clippy's `type_complexity` flags the inline form.
 type TabHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -125,6 +129,7 @@ impl DocumentTab {
             on_click: None,
             on_close: None,
             context_menu: None,
+            drops: Vec::new(),
         }
     }
 
@@ -188,6 +193,31 @@ impl DocumentTab {
         builder: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
     ) -> Self {
         self.context_menu = Some(Rc::new(builder));
+        self
+    }
+
+    /// Takes a `T` dropped on the tab, such as the files of a list. The tab lights up while one
+    /// that `accepts` is over it. Called once per type; the tabs of the bar themselves are
+    /// [`DocumentTabs::on_reorder`].
+    pub fn on_drop_of<T: 'static>(
+        mut self,
+        accepts: impl Fn(&T, &App) -> bool + 'static,
+        handler: impl Fn(&T, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let accepts = Rc::new(accepts);
+        self.drops.push(Box::new(move |tab, over| {
+            let lights = accepts.clone();
+            tab.drag_over::<T>(move |style, dragged, _, cx| match lights(dragged, cx) {
+                true => style.bg(over),
+                false => style,
+            })
+            .on_drop(move |dragged: &T, window, cx| {
+                if accepts(dragged, cx) {
+                    cx.stop_propagation();
+                    handler(dragged, window, cx);
+                }
+            })
+        }));
         self
     }
 
@@ -479,6 +509,9 @@ impl RenderOnce for DocumentTabs {
                         handler(dragged.index, index, window, cx)
                     });
             }
+            for drop in item.drops {
+                tab = drop(tab, palette.accent_subtle);
+            }
             if let Some(prefix) = item.prefix {
                 tab = tab.child(prefix());
             }
@@ -757,5 +790,76 @@ mod tests {
         assert_eq!(paged_offset(-300.0, 400.0, 400.0, true), -400.0);
         assert_eq!(paged_offset(-100.0, 400.0, 400.0, false), 0.0);
         assert_eq!(paged_offset(0.0, 0.0, 400.0, true), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod drop_tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui_kit::{
+        AppContext as _, Context, Empty, InteractiveElement as _, IntoElement, MouseButton,
+        ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TestAppContext,
+        Window, div, point, px,
+    };
+
+    use super::{DocumentTab, DocumentTabs};
+
+    struct File(&'static str);
+
+    struct Page {
+        taken: Rc<RefCell<Vec<&'static str>>>,
+        accepts: bool,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (taken, accepts) = (self.taken.clone(), self.accepts);
+            div()
+                .size_full()
+                .child(
+                    DocumentTabs::new("tabs").item(DocumentTab::new("A long name").on_drop_of(
+                        move |_: &File, _| accepts,
+                        move |file: &File, _, _| taken.borrow_mut().push(file.0),
+                    )),
+                )
+                .child(
+                    div()
+                        .id("file")
+                        .size(px(100.))
+                        .on_drag(File("notes.md"), |_, _, _, cx| cx.new(|_| Empty)),
+                )
+        }
+    }
+
+    fn dropped(cx: &mut TestAppContext, accepts: bool) -> Vec<&'static str> {
+        cx.update(gpui_kit::init);
+        let taken = Rc::new(RefCell::new(Vec::new()));
+        let page = taken.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| Page {
+            taken: page,
+            accepts,
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let (file, tab) = (point(px(20.), px(90.)), point(px(20.), px(10.)));
+        cx.simulate_mouse_down(file, MouseButton::Left, Default::default());
+        for position in [point(px(30.), px(80.)), tab] {
+            cx.simulate_mouse_move(position, MouseButton::Left, Default::default());
+            cx.run_until_parked();
+        }
+        cx.simulate_mouse_up(tab, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        taken.take()
+    }
+
+    #[gpui_kit::test]
+    fn a_tab_takes_what_it_accepts(cx: &mut TestAppContext) {
+        assert_eq!(dropped(cx, true), ["notes.md"]);
+    }
+
+    #[gpui_kit::test]
+    fn a_tab_leaves_what_it_does_not(cx: &mut TestAppContext) {
+        assert!(dropped(cx, false).is_empty());
     }
 }

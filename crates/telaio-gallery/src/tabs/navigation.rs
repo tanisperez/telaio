@@ -104,6 +104,26 @@ impl Gallery {
                 |this| &mut this.many_tabs,
             )))
             .child(caption(
+                "Drag this file onto a tab: every one but the selected takes it.",
+            ))
+            .child(
+                div()
+                    .id("gallery-demo-file")
+                    .flex_none()
+                    .w(px(120.0))
+                    .px(px(10.0))
+                    .py(px(4.0))
+                    .rounded(px(telaio_ui::metrics::RADIUS_SM))
+                    .border_1()
+                    .border_color(palette.border_strong)
+                    .cursor_pointer()
+                    .child("notes.md")
+                    .on_drag(DemoFile("notes.md"), |file, _, _, cx| {
+                        let name = file.0;
+                        cx.new(|_| DemoFile(name))
+                    }),
+            )
+            .child(caption(
                 "Without a close handler: no close button, only the dirty dot (Postino's welcome \
                  tab, the only one while no workspace is open).",
             ))
@@ -153,6 +173,21 @@ impl Gallery {
                         field(this).close(index);
                         cx.notify();
                     }))
+                    // The selected tab does not take the file, as the folder it comes from.
+                    .on_drop_of(
+                        {
+                            let selected = state.selected == index;
+                            move |_: &DemoFile, _| !selected
+                        },
+                        {
+                            let (weak, name) = (cx.weak_entity(), tab.name.clone());
+                            move |file: &DemoFile, _, cx| {
+                                let _ = weak.update(cx, |this, cx| {
+                                    this.record(format!("Dropped {} on {name}", file.0), cx);
+                                });
+                            }
+                        },
+                    )
                     // The standard right-click menu: the Close items and the path items.
                     .context_menu({
                         let (dirty, names) = (dirty.clone(), names.clone());
@@ -457,4 +492,13 @@ fn demo_tab_menu(
         PathItems::new(format!("/home/user/workspace/{name}"))
             .relative(format!("workspace/{name}")),
     )
+}
+
+/// A file to drop on the tabs, and its preview under the pointer.
+struct DemoFile(&'static str);
+
+impl Render for DemoFile {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().text_color(cx.palette().fg).child(self.0)
+    }
 }

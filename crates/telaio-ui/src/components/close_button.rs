@@ -1,7 +1,7 @@
 //! [`CloseButton`]: the "Ghost" X of the design system (telaio#58), in a modal's header and in
 //! the bars that close, such as the find bar. No fill at rest and the X in `fg_subtle`; on hover
 //! the `hover` fill and the X in `fg`, on press the `pressed` fill. The tooltip shows the key that
-//! closes too, and keyboard focus draws an `accent` ring.
+//! closes too, and focus draws an `accent` ring when the keyboard is in use.
 //!
 //! The X is drawn here, 14 px with a 1.75 stroke: gpui-kit's `Close` icon has a 2 stroke, which
 //! looks heavy at that size.
@@ -80,7 +80,9 @@ impl CloseButton {
 
     /// Closes the open dialog, the close button of a modal's header. Enter is bound to the
     /// dialog's `Confirm`, which would run the confirm button while the focus is on the X: the
-    /// action reaches the focused X first, so it closes instead.
+    /// action reaches the focused X first, so it closes instead. It comes last in the tab order: a
+    /// dialog gives the focus to its first control when it opens, which is never this one unless
+    /// it is alone.
     pub(crate) fn closes_dialog(mut self) -> Self {
         self.closes_dialog = true;
         self.on_click(|_, window, cx| window.close_dialog(cx))
@@ -94,7 +96,7 @@ impl RenderOnce for CloseButton {
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
-        let focused = focus.is_focused(window);
+        let focused = focus.is_focused(window) && window.last_input_was_keyboard();
         let label = self
             .tooltip
             .unwrap_or_else(|| SharedString::from(t!("telaio.close")));
@@ -120,7 +122,9 @@ impl RenderOnce for CloseButton {
                 button.on_click(move |event, window, cx| on_click(event, window, cx))
             })
             .when(self.closes_dialog, |button| {
-                button.on_action(|_: &Confirm, window, cx| window.close_dialog(cx))
+                button
+                    .tab_index(isize::MAX)
+                    .on_action(|_: &Confirm, window, cx| window.close_dialog(cx))
             })
             .child(
                 div()

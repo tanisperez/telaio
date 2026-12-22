@@ -354,13 +354,14 @@ pub struct ConfirmDialog {
     /// The header's icon. `None` shows a warning triangle on a destructive dialog and no icon on
     /// any other.
     pub icon: Option<IconName>,
-    /// Runs when the user confirms, by the button or with Enter, right before the dialog closes.
+    /// Runs when the user confirms, right before the dialog closes.
     pub on_confirm: ConfirmHandler,
 }
 
 /// Opens a small confirmation in the shared modal frame: the title in the header, the text in the
-/// body and the buttons in the footer. It keeps the semantics of an alert: Enter confirms, Escape
-/// closes, and a click on the backdrop does not.
+/// body and the buttons in the footer. It keeps the semantics of an alert: Escape closes, and a
+/// click on the backdrop does not. Enter runs the button with the focus: the confirm one, or Cancel
+/// in a destructive dialog that has it.
 pub fn open_confirm_dialog(window: &mut Window, cx: &mut App, confirm: ConfirmDialog) {
     window.open_dialog(cx, move |dialog, window, _cx| {
         let on_confirm = confirm.on_confirm.clone();
@@ -388,12 +389,14 @@ fn render_confirm(confirm: &ConfirmDialog, cx: &App) -> AnyElement {
         on_confirm(window, cx);
         window.close_dialog(cx);
     };
+    let cancel_first = confirm.destructive && confirm.show_cancel;
     let confirm_button = if confirm.destructive {
         DangerButton::new("confirm-ok", confirm.confirm_label.clone())
             .on_click(on_click)
             .into_any_element()
     } else {
         PrimaryButton::new("confirm-ok", confirm.confirm_label.clone())
+            .autofocus()
             .on_click(on_click)
             .into_any_element()
     };
@@ -421,10 +424,12 @@ fn render_confirm(confirm: &ConfirmDialog, cx: &App) -> AnyElement {
         .child(
             modal_footer(cx)
                 .when(confirm.show_cancel, |footer| {
-                    footer.child(
-                        SecondaryButton::new("confirm-cancel", t!("telaio.cancel"))
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
+                    let cancel = SecondaryButton::new("confirm-cancel", t!("telaio.cancel"))
+                        .on_click(|_, window, cx| window.close_dialog(cx));
+                    footer.child(match cancel_first {
+                        true => cancel.autofocus(),
+                        false => cancel,
+                    })
                 })
                 .child(confirm_button),
         )
@@ -512,5 +517,102 @@ mod tests {
             },
         );
         assert_eq!(geometry.margin_top, WINDOW_EDGE);
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui_kit::component::{Root, WindowExt as _};
+    use gpui_kit::{
+        AppContext as _, Context, IntoElement, Render, Styled as _, TestAppContext,
+        VisualTestContext, Window, div,
+    };
+
+    use super::{ConfirmDialog, open_confirm_dialog};
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full()
+        }
+    }
+
+    /// Opens a confirmation, and says whether it was confirmed.
+    fn open(
+        cx: &mut TestAppContext,
+        destructive: bool,
+    ) -> (Rc<Cell<bool>>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let page = cx.new(|_| Page);
+            Root::new(page, window, cx)
+        });
+        let confirmed = Rc::new(Cell::new(false));
+        let on_confirm = confirmed.clone();
+        cx.update(|window, cx| {
+            open_confirm_dialog(
+                window,
+                cx,
+                ConfirmDialog {
+                    title: "Delete?".into(),
+                    text: "It cannot be undone.".into(),
+                    confirm_label: "Delete".into(),
+                    destructive,
+                    show_cancel: true,
+                    icon: None,
+                    on_confirm: Rc::new(move |_, _| on_confirm.set(true)),
+                },
+            );
+        });
+        cx.run_until_parked();
+        (confirmed, cx)
+    }
+
+    fn is_open(cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, cx| window.has_active_dialog(cx))
+    }
+
+    #[gpui_kit::test]
+    fn enter_does_not_confirm_a_destructive_dialog(cx: &mut TestAppContext) {
+        let (confirmed, cx) = open(cx, true);
+        cx.simulate_keystrokes("enter");
+        assert!(!confirmed.get());
+        assert!(!is_open(cx), "it cancels");
+    }
+
+    #[gpui_kit::test]
+    fn a_destructive_dialog_is_confirmed_from_its_button(cx: &mut TestAppContext) {
+        let (confirmed, cx) = open(cx, true);
+        cx.simulate_keystrokes("tab enter");
+        assert!(confirmed.get());
+        assert!(!is_open(cx));
+    }
+
+    #[gpui_kit::test]
+    fn enter_confirms_any_other(cx: &mut TestAppContext) {
+        let (confirmed, cx) = open(cx, false);
+        cx.simulate_keystrokes("enter");
+        assert!(confirmed.get());
+        assert!(!is_open(cx));
+    }
+
+    /// Cancel, Delete, the X and Cancel again.
+    #[gpui_kit::test]
+    fn the_close_button_is_the_last_stop(cx: &mut TestAppContext) {
+        let (confirmed, cx) = open(cx, true);
+        cx.simulate_keystrokes("tab tab enter");
+        assert!(!confirmed.get(), "the X closes");
+        assert!(!is_open(cx));
+
+        let (confirmed, cx) = open(cx, true);
+        cx.simulate_keystrokes("tab tab tab tab enter");
+        assert!(confirmed.get(), "the tab goes around inside the dialog");
     }
 }
