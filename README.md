@@ -82,7 +82,7 @@ Postino as the reference implementation.
   folders and files with an X to forget each, and footer actions, driven by a
   `WorkspaceSwitcherState`; ted's switcher), `SectionLabel`, the Settings
   dialog pieces (`settings_dialog`, `SettingsLayout` with its `SettingsCategory` list,
-  `LabeledRow`, `SectionHeading`), `UnderlineTabs`, `DocumentTabs`,
+  `LabeledRow`, `SectionHeading`, `FontPreview` with the app's sample lines), `UnderlineTabs`, `DocumentTabs`,
   `KeyValueTable`, `EditableTable`, `DataTable` (with sortable headers and a totals row), `VirtualDataTable` (the same
   table over a virtualized body, for lists of any length), `TimeSeriesChart` (several series over
   one x axis, with hover tooltip, range selection, axis titles and point labels), `Chip`, rich popup menu rows

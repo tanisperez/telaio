@@ -16,6 +16,7 @@ pub mod document_tabs;
 pub mod edit_menu;
 pub mod editable_table;
 pub mod empty_state;
+pub mod font_preview;
 pub mod hover_input;
 pub mod icon_button;
 pub mod inline_message;
@@ -73,6 +74,7 @@ pub use edit_menu::{
 };
 pub use editable_table::{EditableCell, EditableColumn, EditableRow, EditableTable};
 pub use empty_state::EmptyState;
+pub use font_preview::FontPreview;
 pub use hover_input::{HoverInput, input_halo};
 pub use icon_button::IconButton;
 pub use inline_message::{InlineMessage, InlineMessageKind};

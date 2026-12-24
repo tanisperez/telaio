@@ -9,10 +9,10 @@ use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use telaio_ui::components::{
-    ColorPreview, GhostButton, LabeledRow, NumberStepper, SearchableSelect, SecondaryButton,
-    SectionHeading, SelectHandle, SelectOption, SettingsCategory, SettingsLayout, Slider,
-    SliderEvent, SliderState, ThemeCard, ThemePicker, on_pick, select_state, settings_dialog,
-    switch_halo,
+    ColorPreview, FontPreview, GhostButton, LabeledRow, NumberStepper, SearchableSelect,
+    SecondaryButton, SectionHeading, SelectHandle, SelectOption, SettingsCategory, SettingsLayout,
+    Slider, SliderEvent, SliderState, ThemeCard, ThemePicker, on_pick, select_state,
+    settings_dialog, switch_halo,
 };
 use telaio_ui::{ColorTheme, Palette, PaletteExt, ThemeChoice};
 
@@ -516,6 +516,14 @@ fn font_section(weak: &WeakEntity<Gallery>, demo: &SettingsDemo) -> AnyElement {
             SearchableSelect::new("settings-font", &demo.dialog_font),
         ))
         .child(LabeledRow::new("Size", stepper(weak, demo.size)))
+        .child(
+            FontPreview::new("Geist Mono", demo.size, px((demo.size * 1.6).round()))
+                .line("const total = items")
+                .line("    .map((item) => item.price)")
+                .line("    .reduce((sum, price) => sum + price);")
+                .comment("// 0O 1lI {} [] => !=")
+                .current(1),
+        )
         .into_any_element()
 }
 
