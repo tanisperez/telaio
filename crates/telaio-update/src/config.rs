@@ -13,6 +13,7 @@ use crate::UpdateError;
 ///     owner: "tanisperez",
 ///     repo: "postino",
 ///     app_name: "Postino",
+///     dir_name: "postino",
 ///     url_env: "POSTINO_UPDATE_URL",
 ///     version: env!("CARGO_PKG_VERSION"),
 /// };
@@ -27,10 +28,13 @@ pub struct UpdaterConfig {
     pub owner: &'static str,
     /// GitHub repository that publishes the releases.
     pub repo: &'static str,
-    /// The app name as it is spelled in the macOS bundle (`Postino` for `Postino.app`). Its
-    /// lowercase form names the staging folder (`.postino-update`) and the download cache
-    /// (`postino/updates`).
+    /// The app name as the user reads it and as it is spelled in the macOS bundle (`Postino` for
+    /// `Postino.app`). It may have accents or spaces, so no other folder is named after it.
     pub app_name: &'static str,
+    /// The name of the app's own folders: the one its install script writes on Linux
+    /// (`<prefix>/share/postino`), the staging folder (`.postino-update`) and the download cache
+    /// (`postino/updates`). Normally the same as the binary.
+    pub dir_name: &'static str,
     /// Name of the environment variable that overrides the manifest URL at runtime, to test
     /// updates between pre-releases (`releases/latest` skips them).
     pub url_env: &'static str,
@@ -84,14 +88,14 @@ impl UpdaterConfig {
 
     /// The folder, next to the bundle, where the new version is unpacked.
     pub(crate) fn staging_dir(&self) -> String {
-        format!(".{}-update", self.app_name.to_lowercase())
+        format!(".{}-update", self.dir_name)
     }
 
     /// Where downloaded updates are kept (`<cache dir>/<app>/updates`), `None` when the OS cache
     /// directory is unknown.
     #[must_use]
     pub fn download_dir(&self) -> Option<PathBuf> {
-        dirs::cache_dir().map(|base| base.join(self.app_name.to_lowercase()).join("updates"))
+        dirs::cache_dir().map(|base| base.join(self.dir_name).join("updates"))
     }
 }
 
@@ -104,6 +108,7 @@ mod tests {
         owner: "tanisperez",
         repo: "postino",
         app_name: "Postino",
+        dir_name: "postino",
         url_env: "TELAIO_UPDATE_TEST_UNSET_URL",
         version: "0.1.0",
     };
@@ -135,9 +140,17 @@ mod tests {
     }
 
     #[test]
-    fn names_derive_from_the_app_name() {
-        assert_eq!(CONFIG.bundle_name(), "Postino.app");
-        assert_eq!(CONFIG.staging_dir(), ".postino-update");
+    fn the_bundle_has_the_app_name_and_the_folders_the_dir_name() {
+        let config = UpdaterConfig {
+            app_name: "Café Olé",
+            dir_name: "cafe-ole",
+            ..CONFIG
+        };
+        assert_eq!(config.bundle_name(), "Café Olé.app");
+        assert_eq!(config.staging_dir(), ".cafe-ole-update");
+        if let Some(dir) = config.download_dir() {
+            assert!(dir.ends_with("cafe-ole/updates"));
+        }
     }
 
     #[test]

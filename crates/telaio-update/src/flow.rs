@@ -491,6 +491,7 @@ mod tests {
         owner: "tanisperez",
         repo: "postino",
         app_name: "Postino",
+        dir_name: "postino",
         url_env: "POSTINO_UPDATE_URL",
         version: "0.1.0",
     };

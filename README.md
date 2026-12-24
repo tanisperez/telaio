@@ -243,6 +243,7 @@ const UPDATER: UpdaterConfig = UpdaterConfig {
     owner: "tanisperez",
     repo: "postino",
     app_name: "Postino",
+    dir_name: "postino", // its folders: share/postino, the download cache
     url_env: "POSTINO_UPDATE_URL", // overrides the manifest URL, to test between pre-releases
     version: env!("CARGO_PKG_VERSION"),
 };

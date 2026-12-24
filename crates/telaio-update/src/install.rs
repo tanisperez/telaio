@@ -167,8 +167,8 @@ pub const LINUX_INSTALL_SCRIPT: &str = "install.sh";
 /// Linux: the prefix an app's install script installed `exe` into, or `None` when it did not.
 ///
 /// The script is expected to put the binary in `<prefix>/bin/` and the list of the files it
-/// installed in `<prefix>/share/<app>/installed-files`, `<app>` being the lowercase
-/// [`app_name`](UpdaterConfig::app_name). Reads the filesystem, so call it once.
+/// installed in `<prefix>/share/<app>/installed-files`, `<app>` being the
+/// [`dir_name`](UpdaterConfig::dir_name). Reads the filesystem, so call it once.
 #[must_use]
 pub fn linux_script_prefix(config: &UpdaterConfig, exe: &Path) -> Option<PathBuf> {
     let prefix = exe
@@ -177,7 +177,7 @@ pub fn linux_script_prefix(config: &UpdaterConfig, exe: &Path) -> Option<PathBuf
         .and_then(Path::parent)?;
     prefix
         .join("share")
-        .join(config.app_name.to_lowercase())
+        .join(config.dir_name)
         .join("installed-files")
         .is_file()
         .then(|| prefix.to_path_buf())
@@ -319,6 +319,7 @@ mod tests {
         owner: "tanisperez",
         repo: "postino",
         app_name: "Postino",
+        dir_name: "postino",
         url_env: "POSTINO_UPDATE_URL",
         version: "0.1.0",
     };
@@ -546,6 +547,7 @@ mod tests {
     fn names_follow_the_app_name() {
         let other = UpdaterConfig {
             app_name: "Vano",
+            dir_name: "vano",
             ..CONFIG
         };
         let dir = tempfile::tempdir().unwrap();
@@ -648,6 +650,23 @@ mod tests {
         assert_eq!(linux_script_prefix(&CONFIG, &prefix.join("postino")), None);
         assert!(linux_prefix_is_writable(&prefix));
         assert!(!linux_prefix_is_writable(&dir.path().join("missing")));
+    }
+
+    #[test]
+    fn a_script_install_is_found_when_the_app_name_is_not_its_folder() {
+        let config = UpdaterConfig {
+            app_name: "Café Olé",
+            dir_name: "cafe-ole",
+            ..CONFIG
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let share = dir.path().join("share/cafe-ole");
+        fs::create_dir_all(&share).unwrap();
+        fs::write(share.join("installed-files"), "# cafe-ole 0.1.0\n").unwrap();
+        assert_eq!(
+            linux_script_prefix(&config, &dir.path().join("bin/cafe-ole")),
+            Some(dir.path().to_path_buf())
+        );
     }
 
     #[test]
