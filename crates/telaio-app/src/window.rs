@@ -140,10 +140,12 @@ pub fn application() -> Application {
 }
 
 /// Gives the OS the app's id and name (the AppUserModelID on Windows, the name for notifications
-/// elsewhere) and runs `gpui_kit::init`. Call first inside `Application::run`.
+/// elsewhere), runs `gpui_kit::init` and gives the windows their shadow on Linux. Call first inside
+/// `Application::run`.
 pub fn init(cx: &mut App, identity: &AppIdentity) {
     cx.set_app_identity(identity.app_id, identity.name);
     gpui_kit::init(cx);
+    crate::window_shadow::init(cx);
 }
 
 /// The options of the main window: centered at `sizes.default` capped to 90% of the display's

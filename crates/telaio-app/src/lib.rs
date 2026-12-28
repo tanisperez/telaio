@@ -43,5 +43,6 @@ pub mod shell_window;
 pub mod update;
 pub mod whats_new;
 pub mod window;
+mod window_shadow;
 
 pub use identity::AppIdentity;

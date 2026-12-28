@@ -556,6 +556,9 @@ impl PaletteExt for App {
     }
 }
 
+/// How much of the text color goes in the frame of the window.
+const WINDOW_BORDER_MIX: f32 = 0.25;
+
 /// The `"colors"` and `"highlight"` JSON fragments for one mode's `ThemeConfig`, built straight
 /// from `tokens`, never a separate literal. The `"syntax"` part of `"highlight"` comes from the
 /// app's [`crate::SyntaxTheme`], added by [`crate::ThemeFamily`].
@@ -566,7 +569,7 @@ pub(crate) fn theme_colors_and_highlight(
     // Only the derived colors are read out of this: every other JSON color below comes straight
     // from `tokens`.
     let palette = Palette::new(tokens, dark);
-    let colors = serde_json::json!({
+    let mut colors = serde_json::json!({
         "background": tokens.bg,
         "sidebar.background": tokens.surface,
         "title_bar.background": tokens.surface,
@@ -631,6 +634,10 @@ pub(crate) fn theme_colors_and_highlight(
         "switch.background": tokens.border_strong,
         "switch.thumb.background": tokens.accent_fg,
     });
+    // The frame of the window on Linux, as clear as the one of KDE's windows: with the color of the
+    // inner lines it was lost against its own shadow. Apart, the macro takes no more entries.
+    let frame = hex(tokens.bg).blend(hex(tokens.fg).opacity(WINDOW_BORDER_MIX));
+    colors["window.border"] = hex_string(frame).into();
     // The focus color of every gpui-component control. Unset, it was gpui-component's blue.
     // Inserted after the macro, which reaches its recursion limit with one more entry.
     let mut colors = colors;
