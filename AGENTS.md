@@ -70,6 +70,8 @@ building an app with telaio are in `~/.claude/rust/RULES.md` (the author's dotfi
   languages).
 - `telaio-diff` reads no file, runs no git and has no strings: the app passes every label
   (`CompareLabels`) and saves the right side when it is told a block was reverted.
+- `program_icons` (feature `program-icons`) reads files that are not ours, among them the `.exe` of any
+  program: every read is checked and limited, and its tests break the file byte by byte.
 - Every right-click menu is a `PopupMenu` filled with `MenuEntries`, never a `NativeMenu`: text
   fields go inside an `edit_menu_area` with `no_input_menu()`.
 - `telaio-app` keeps no app constant either: names, ids, paths and environment variables come from

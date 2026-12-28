@@ -7228,6 +7228,7 @@ dependencies = [
  "gpui-kit",
  "icu_decimal",
  "icu_locale_core",
+ "image",
  "log",
  "pretty_assertions",
  "rust-i18n",

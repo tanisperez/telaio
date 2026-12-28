@@ -181,6 +181,11 @@ repository URL.
   (once after an update to a stable version, never on a first install), `link_issues` turns
   `#123` into links, and `WhatsNewView` renders the notes the app embeds from
   `release-notes/X.Y.Z.md` with its `build.rs`, emitting `WhatsNewEvent::ShowAfterUpdate`.
+- `program_icons` (feature `program-icons`): the icon of a running program. `ProgramIcons::load`
+  reads the installed applications of Linux (desktop entries and the icon theme of the desktop), and
+  `find` gives the icon of a `Program`, already drawn at the size asked for; on Windows it reads the
+  one inside the `.exe`. It blocks: run it in the background. A program without an icon gives
+  `None`, and the app chooses what goes in its place.
 - `shell_window` (feature `shell-window`, only on Windows): for a file manager. `answer` registers a
   hidden window for a folder in `IShellWindows` during some seconds, and gives each file that
   another application shows with "Show in folder". It blocks: run it on a thread of its own.

@@ -21,6 +21,8 @@ icu_decimal = { workspace = true }
 icu_locale_core = { workspace = true }
 # The in-app updater's window side (`update`), only in the apps that update themselves.
 telaio-update = { path = "../telaio-update", optional = true }
+# The icons of the programs (`program_icons`): the version gpui already builds.
+image = { version = "0.25", default-features = false, features = ["png", "ico"], optional = true }
 
 # `detach_from_console`: the console, the standard handles and the detached relaunch.
 # Already in the tree at this version (async-io, through gpui-base).
@@ -43,6 +45,8 @@ windows = { version = "0.62.2", optional = true, features = [
 windows-core = { version = "0.62.2", optional = true }
 
 [features]
+# The icon of a running program, for an app that lists them.
+program-icons = ["dep:image"]
 update = ["dep:telaio-update"]
 # Being asked to select a file by "Show in folder" on Windows, for a file manager.
 shell-window = ["dep:windows", "dep:windows-core"]

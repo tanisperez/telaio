@@ -12,6 +12,7 @@
 //! - [`about`]: the header of the About pane.
 //! - [`features`]: built-in features that can be turned off, and their Settings page.
 //! - [`whats_new`]: the What's new tab, from the release notes the app embeds.
+//! - `program_icons` (feature `program-icons`): the icon of a running program.
 //! - `update` (feature `update`): the in-app updater's entity and status bar item.
 //! - `shell_window` (feature `shell-window`, only on Windows): being the file manager that "Show in
 //!   folder" finds.
@@ -34,6 +35,8 @@ pub mod logging;
 pub mod number;
 pub mod paths;
 mod plural;
+#[cfg(feature = "program-icons")]
+pub mod program_icons;
 #[cfg(all(windows, feature = "shell-window"))]
 pub mod shell_window;
 #[cfg(feature = "update")]
