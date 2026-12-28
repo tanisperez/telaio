@@ -4,8 +4,8 @@ Guidance for AI agents working on telaio. See `README.md` for what it is and how
 
 ## Project
 
-telaio is the rapid application development kit shared by Postino, Vano, Nastro and ted (desktop
-apps in Rust on `gpui-kit`), a workspace of crates released together with one version and one
+telaio is the rapid application development kit shared by Postino, ted, Vano, Tanis Terminal, Latexo
+and Hórreo (desktop apps in Rust on `gpui-kit`; Nastro has not moved to it yet), a workspace of crates released together with one version and one
 tag:
 
 - `telaio-ui`: the palette tokens, the gpui-kit theme builder, metrics, fonts and the app
@@ -22,8 +22,9 @@ tag:
   blocks between them (`similar`), the strip with a revert per block and the column of marks.
 - `telaio-git-ui`: the Git integration of ted (telaio #77 to #80): the commit panel's rows, the
   selection of the next commit, sync, branches and gutter marks, the `GitModel` entity, the
-  commit panel (`GitPanel`), the comparer (`DiffView`), the history (`HistoryView`), the branch menu (`BranchMenu`) and the settings page (`GitSettings`), with a
-  `GitHost` trait for what only the app knows. For Postino.
+  commit panel (`GitPanel`), the comparer (`DiffView`), the history (`HistoryView`), the branch menu
+  (`BranchMenu`) and the settings page (`GitSettings`), with a `GitHost` trait for what only the app
+  knows. Used by ted and Postino.
 - `telaio-gallery`: the components gallery binary, not published.
 
 It was extracted from Postino (Postino issue #139 and telaio milestone 0.2.0), whose code was the
@@ -77,11 +78,11 @@ building an app with telaio are in `~/.claude/rust/RULES.md` (the author's dotfi
   (keys `telaio_app.*`, `en`, `es`, `gl` and `it` together). Behavior that moved from Postino
   (log format and paths, language detection, number formatting) must not change.
 - `unsafe_code` is `deny` for the workspace, not `forbid`, only for two pieces of Windows in
-  `telaio-app`: the `AttachConsole` call in `cli`, and `shell_window`, which talks to the shell over
+  `telaio-app`: the console calls of `cli::detach_from_console`, and `shell_window`, which talks to the shell over
   COM (behind the `shell-window` feature, only for a file manager). Do not add other
   `#[allow(unsafe_code)]`.
 - Every component change shows up in `telaio-gallery`, in every state.
-- A change to the public API is a breaking change for three apps: keep it small, and say so in
+- A change to the public API is a breaking change for every app: keep it small, and say so in
   the release notes.
 
 ## Workflow

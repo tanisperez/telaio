@@ -11,8 +11,9 @@ for native desktop apps in Rust, on top of [`gpui-kit`](https://crates.io/crates
 to be used together with AI coding agents. A new app gets a design system, standard components,
 an application shell and an in-app updater that already work, and writes only its own domain.
 
-It powers [Postino](https://github.com/tanisperez/postino) (an HTTP client), Vano (a disk
-analyzer), Nastro (a music player) and ted (a text editor), which share one look and one way of being built.
+It powers [Postino](https://github.com/tanisperez/postino) (an HTTP client), ted (a
+text editor), Vano (a disk analyzer), Tanis Terminal, Latexo (a system monitor) and Hórreo (a file
+explorer), which share one look and one way of being built.
 
 | Crate | What it gives an app |
 | --- | --- |
