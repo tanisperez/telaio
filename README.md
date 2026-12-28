@@ -49,7 +49,9 @@ Postino as the reference implementation.
   (`window.radius`, 10 px, KDE's Breeze radius on Wayland), except where it is maximized or
   tiled: an element with a background that touches a corner rounds it with
   `telaio_app::window::content_corner_radii`, the window's radius less the frame border, so it
-  stays concentric with the border.
+  stays concentric with the border. There too, the border of the window has its own color, lighter than
+  the inner lines, and `telaio_app::window::init` deepens its shadow. Windows and macOS draw the
+  frame themselves.
 - **Syntax colors**: the code editors' colors come from the app, never from telaio. A
   `SyntaxTheme` per mode maps tree-sitter captures (`keyword`, `comment`, `string`, `tag`, ...)
   to a `SyntaxStyle` (color, optional italic), set with `ThemeFamily::syntax(light, dark)`.
