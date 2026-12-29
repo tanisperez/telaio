@@ -6668,9 +6668,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -6705,18 +6705,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7221,7 +7221,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-app"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "chrono",
  "dirs 7.0.0",
@@ -7245,7 +7245,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-diff"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "gpui-kit",
  "pretty_assertions",
@@ -7259,7 +7259,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-editor"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "fastrand",
  "gpui-kit",
@@ -7274,7 +7274,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-gallery"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "gpui-kit",
  "log",
@@ -7289,7 +7289,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-git"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "dunce",
  "log",
@@ -7300,7 +7300,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-git-ui"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "async-channel",
  "chrono",
@@ -7321,7 +7321,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-syntax"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "pretty_assertions",
  "pulldown-cmark",
@@ -7350,7 +7350,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-text"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "fastrand",
  "log",
@@ -7364,7 +7364,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-ui"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "gpui-kit",
  "pretty_assertions",
@@ -7374,7 +7374,7 @@ dependencies = [
 
 [[package]]
 name = "telaio-update"
-version = "0.65.0"
+version = "0.66.0"
 dependencies = [
  "dirs 7.0.0",
  "log",
@@ -7532,9 +7532,9 @@ dependencies = [
 
 [[package]]
 name = "tiny_http"
-version = "0.12.0"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "389915df6413a2e74fb181895f933386023c71110878cd0825588928e64cdc82"
+checksum = "22826deb6e42ee87fd85d2a0a786edcfe5038beadc483f9ad4b5c51dba37e215"
 dependencies = [
  "ascii",
  "chunked_transfer",
