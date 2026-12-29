@@ -79,9 +79,10 @@ building an app with telaio are in `~/.claude/rust/RULES.md` (the author's dotfi
   settings structs stay in the app. Its strings are in `crates/telaio-app/locales/telaio_app.yml`
   (keys `telaio_app.*`, `en`, `es`, `gl` and `it` together). Behavior that moved from Postino
   (log format and paths, language detection, number formatting) must not change.
-- `unsafe_code` is `deny` for the workspace, not `forbid`, only for two pieces of Windows in
-  `telaio-app`: the console calls of `cli::detach_from_console`, and `shell_window`, which talks to the shell over
-  COM (behind the `shell-window` feature, only for a file manager). Do not add other
+- `unsafe_code` is `deny` for the workspace, not `forbid`, only for three pieces of
+  `telaio-app`: on Windows, the console calls of `cli::detach_from_console` and `shell_window`, which
+  talks to the shell over COM (behind the `shell-window` feature, only for a file manager); on Linux,
+  the `mallopt` call of `memory::give_back_large_blocks`. Do not add other
   `#[allow(unsafe_code)]`.
 - Every component change shows up in `telaio-gallery`, in every state.
 - A change to the public API is a breaking change for every app: keep it small, and say so in

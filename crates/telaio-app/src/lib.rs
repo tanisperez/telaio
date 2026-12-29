@@ -8,6 +8,7 @@
 //! - [`language`]: the four UI languages, OS language detection and the `auto` choice.
 //! - [`number`]: numbers written with the active language's separators.
 //! - [`paths`]: the app's config folder.
+//! - [`memory`]: giving large blocks back to the system on Linux.
 //! - [`window`]: small helpers to open the main window the same way in every app.
 //! - [`about`]: the header of the About pane.
 //! - [`features`]: built-in features that can be turned off, and their Settings page.
@@ -32,6 +33,7 @@ mod identity;
 pub mod language;
 mod locale;
 pub mod logging;
+pub mod memory;
 pub mod number;
 pub mod paths;
 mod plural;

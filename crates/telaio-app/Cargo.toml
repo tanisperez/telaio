@@ -24,6 +24,10 @@ telaio-update = { path = "../telaio-update", optional = true }
 # The icons of the programs (`program_icons`): the version gpui already builds.
 image = { version = "0.25", default-features = false, features = ["png", "ico"], optional = true }
 
+# `memory`: the settings of the allocator. Already in the tree at this version.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 # `detach_from_console`: the console, the standard handles and the detached relaunch.
 # Already in the tree at this version (async-io, through gpui-base).
 [target.'cfg(windows)'.dependencies]

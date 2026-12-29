@@ -174,6 +174,11 @@ repository URL.
   detection with `sys-locale`, `resolve` and `apply`. The app's translations stay in the app.
 - `number`: integers and decimals written with ICU's separators for the active language.
 - `paths`: `config_dir`, the OS config folder of the app.
+- `memory`: `give_back_large_blocks`, for an app that reads files of many megabytes. Called first
+  thing in `main`, it makes glibc give the blocks of 256 KB or more back to the system when they are
+  freed, instead of keeping those of up to 32 MB. Ollada went from about 350 MB to 39 MB of anonymous
+  memory after passing eight photos of 24 MP. It does not lower the peak while reading, and other
+  systems do nothing.
 - `window`: `application` (with `AllAssets`), `init`, `options` (client decorations on Linux, the
   app id, a size capped to the display) and `follow_system_appearance`.
 - `about`: `header`, the top of an About pane (logo, name, version, platform, telaio version,

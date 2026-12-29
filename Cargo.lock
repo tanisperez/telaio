@@ -7229,6 +7229,7 @@ dependencies = [
  "icu_decimal",
  "icu_locale_core",
  "image",
+ "libc",
  "log",
  "pretty_assertions",
  "rust-i18n",
