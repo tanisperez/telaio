@@ -112,7 +112,7 @@ Postino as the reference implementation.
 
 **Right-click menus.** Every menu is gpui-component's `PopupMenu` with telaio's style, on every
 platform, and the app fills it in code with `MenuEntries`: items with an action (its shortcut
-shows) or a handler, separators and submenus. An entry that never applies in a place is left out;
+shows) or a handler, maybe with an icon, separators and submenus. An entry that never applies in a place is left out;
 one that depends on the moment is disabled. Separators at the start, at the end or next to another
 one are dropped.
 
@@ -323,7 +323,9 @@ let body = cx.new(|cx| {
   `markdown-preview` adds the Markdown preview parser. A language whose grammar is off shows as
   plain text. `Language::add` adds one while the app runs: its names, comment and extensions, the
   grammar of a built-in language, and an `Analyzer` that gives colors over it and links for go to
-  definition. It reads the whole text on the thread of the parse.
+  definition. It reads the whole text on the thread of the parse. It can also give the errors and
+  warnings of the text, which the editor underlines, complete it, and explain what is under the
+  pointer. The editor asks in the background and drops an answer that comes late.
 - **Strings**: `crates/telaio-editor/locales/telaio_editor.yml` (keys `telaio_editor.*`).
 
 ## telaio-diff
