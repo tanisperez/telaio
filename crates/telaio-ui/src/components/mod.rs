@@ -26,6 +26,7 @@ pub mod menu_entries;
 pub mod menu_rows;
 pub mod menu_trigger;
 pub mod modal;
+pub mod notice_bar;
 pub mod notice_button;
 pub mod number_stepper;
 pub mod progress_bar;
@@ -47,6 +48,7 @@ pub mod text_field;
 pub mod theme_card;
 pub mod theme_picker;
 pub mod time_series_chart;
+pub mod title_controls;
 pub mod tree_row;
 pub mod tri_checkbox;
 pub mod underline_tabs;
@@ -90,10 +92,11 @@ pub use modal::{
     modal_header, modal_header_with_icon, modal_header_without_close, modal_hints,
     open_confirm_dialog,
 };
+pub use notice_bar::NoticeBar;
 pub use notice_button::NoticeButton;
 pub use number_stepper::NumberStepper;
 pub use progress_bar::ProgressBar;
-pub use scrollbar::ScrollbarOverlay;
+pub use scrollbar::{PaintedAcross, ScrollbarOverlay};
 pub use searchable_menu::{
     MenuAction, MenuGroup, MenuHeader, MenuRow, SearchableMenu, SearchableMenuEvent,
     SearchableMenuState, SubmenuEntry, SubmenuItem,
@@ -105,7 +108,9 @@ pub use searchable_select::{
 pub use section_label::SectionLabel;
 pub use segmented_control::{SegmentedControl, SegmentedItem};
 pub use select_trigger::{select_label_row, select_trigger};
-pub use settings::{LabeledRow, SectionHeading, SettingsCategory, SettingsLayout, settings_dialog};
+pub use settings::{
+    LabeledRow, SectionHeading, SettingsCategory, SettingsLayout, settings_dialog, settings_section,
+};
 pub use shortcuts::{
     MODIFIER_KEY, OPEN_SHORTCUTS_KEYSTROKE, Shortcut, ShortcutGroup, open_hint, open_keys,
     open_shortcuts_dialog, open_tooltip,
@@ -126,6 +131,7 @@ pub use time_series_chart::{
     AxisSide, ChartAxis, ChartLabel, ChartSelection, ChartSeries, LabelPlacement, ReferenceLine,
     SeriesStyle, TimeSeriesChart,
 };
+pub use title_controls::{no_drag, title_button, vertical_divider};
 pub use tree_row::TreeRow;
 pub use tri_checkbox::{CheckState, TriCheckbox};
 pub use underline_tabs::{UnderlineTabItem, UnderlineTabs};

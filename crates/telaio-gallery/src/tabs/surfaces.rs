@@ -6,13 +6,14 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use telaio_ui::components::modal::ConfirmDialog;
+use telaio_ui::components::scrollbar::across_overlay;
 use telaio_ui::components::{
     Card, DangerButton, GhostButton, IconButton, MODIFIER_KEY, ModalPlacement, PrimaryButton,
     SecondaryButton, SectionLabel, Shortcut, ShortcutGroup, Splitter, SplitterDrag, ThemeCard,
     ThemePicker, framed_dialog, modal_body, modal_footer, modal_header_with_icon,
     modal_header_without_close, open_confirm_dialog, open_shortcuts_dialog, open_tooltip,
 };
-use telaio_ui::metrics::MODAL_WIDTH_DEFAULT;
+use telaio_ui::metrics::{MODAL_WIDTH_DEFAULT, SCROLLBAR_GUTTER};
 use telaio_ui::{PaletteExt, ThemeChoice};
 
 use crate::gallery::{Gallery, section};
@@ -117,6 +118,7 @@ impl Gallery {
             .child(section("Theme cards", self.render_theme_cards(cx)))
             .child(section("Card", self.render_card()))
             .child(section("Splitter", self.render_splitter(cx)))
+            .child(section("Horizontal scrollbar", self.render_across(cx)))
             .child(section("Modals", self.render_modals(cx)))
             .child(section("Settings", self.render_settings_demo(cx)))
             .child(section("Feature cards", self.render_feature_cards(cx)))
@@ -193,6 +195,44 @@ impl Gallery {
     /// Splitter: two panes side by side, the right one split in two stacked panes. Drag a line
     /// to resize, double click the vertical one for half and half. The vertical line shows the
     /// share while it is dragged.
+    pub(crate) fn render_across(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        const STEP: f32 = 20.0;
+        const STEPS: usize = 60;
+        let palette = cx.palette();
+        let (even, odd) = (palette.accent_subtle, palette.border);
+        let across = self.across.clone();
+        // Painted, as the bytes of a hex viewer: gpui does not know how wide it is.
+        let painted = canvas(
+            move |bounds, _, _| across.fit(bounds, STEP * STEPS as f32),
+            {
+                let across = self.across.clone();
+                move |bounds, (), window, _| {
+                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                        for step in 0..STEPS {
+                            let left = px(step as f32 * STEP - across.left());
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    bounds.origin + point(left, px(0.0)),
+                                    size(px(STEP - 2.0), bounds.size.height - px(SCROLLBAR_GUTTER)),
+                                ),
+                                if step % 2 == 0 { even } else { odd },
+                            ));
+                        }
+                    });
+                }
+            },
+        )
+        .size_full();
+        div()
+            .relative()
+            .w(px(640.0))
+            .h(px(60.0))
+            .border_1()
+            .border_color(palette.border)
+            .child(painted)
+            .child(across_overlay(&self.across, "gallery-across", &palette))
+    }
+
     pub(crate) fn render_splitter(&self, cx: &mut Context<Self>) -> impl IntoElement {
         const WIDTH: f32 = 640.0;
         const HEIGHT: f32 = 200.0;

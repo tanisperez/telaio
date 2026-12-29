@@ -12,11 +12,11 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::scroll::{Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode};
 use gpui_kit::component::{ActiveTheme, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use telaio_editor::SyntaxColors;
+use telaio_ui::components::scrollbar::{across_overlay, list_overlay};
 use telaio_ui::components::{CheckState, GhostButton, TriCheckbox};
 use telaio_ui::{Palette, PaletteExt};
 
@@ -546,15 +546,13 @@ impl Render for UnifiedView {
                     .child(div().h_full().w(text_width)),
             )
             .child(lines)
-            .child(scrollbar_overlay(
+            .child(list_overlay(
                 &self.scroll,
-                ScrollbarAxis::Vertical,
                 "diff-vertical-scrollbar",
                 &palette,
             ))
-            .child(scrollbar_overlay(
+            .child(across_overlay(
                 &self.text_scroll,
-                ScrollbarAxis::Horizontal,
                 "diff-horizontal-scrollbar",
                 &palette,
             ));
@@ -564,35 +562,6 @@ impl Render for UnifiedView {
             .child(list_area)
             .child(minimap)
     }
-}
-
-/// A scrollbar of `axis` laid over the area scrolled with `handle`, always shown, with a
-/// transparent track so only the thumb stands out.
-fn scrollbar_overlay<H: ScrollbarHandle + Clone>(
-    handle: &H,
-    axis: ScrollbarAxis,
-    id: &'static str,
-    palette: &Palette,
-) -> Div {
-    let track = palette.overlay.opacity(0.0);
-    let scrollbar = match axis {
-        ScrollbarAxis::Horizontal => Scrollbar::horizontal(handle),
-        _ => Scrollbar::vertical(handle),
-    };
-    div()
-        .absolute()
-        .inset_0()
-        .child(
-            scrollbar
-                .id(id)
-                .mode(ScrollbarMode::Always)
-                .styles(move |styles| {
-                    styles
-                        .track(|style| style.bg(track).border_color(track))
-                        .track_hover(|style| style.bg(track).border_color(track))
-                        .track_active(|style| style.bg(track).border_color(track))
-                }),
-        )
 }
 
 /// The colors a line is drawn with, looked up once per frame.

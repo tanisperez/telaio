@@ -29,7 +29,7 @@ pub enum InlineMessageKind {
 
 impl InlineMessageKind {
     /// The icon this kind shows, for each message kind.
-    fn icon(self) -> Icon {
+    pub(crate) fn icon(self) -> Icon {
         match self {
             InlineMessageKind::Warning => Icon::new(IconName::TriangleAlert),
             InlineMessageKind::Danger => Icon::new(IconName::CircleX),

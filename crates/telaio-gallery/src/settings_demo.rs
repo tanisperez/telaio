@@ -12,7 +12,7 @@ use telaio_ui::components::{
     ColorPreview, FontPreview, GhostButton, LabeledRow, NumberStepper, SearchableSelect,
     SecondaryButton, SectionHeading, SelectHandle, SelectOption, SettingsCategory, SettingsLayout,
     Slider, SliderEvent, SliderState, ThemeCard, ThemePicker, on_pick, select_state,
-    settings_dialog, switch_halo,
+    settings_dialog, settings_section, switch_halo,
 };
 use telaio_ui::{ColorTheme, Palette, PaletteExt, ThemeChoice};
 
@@ -410,9 +410,7 @@ fn render_sample_settings(
             ),
         ],
         _ => vec![
-            v_flex()
-                .gap(px(14.0))
-                .child(SectionHeading::new("Logging"))
+            settings_section(Some("Logging".into()))
                 .child(
                     LabeledRow::new(
                         "Log level",
@@ -508,9 +506,7 @@ fn theme_section(
 
 /// The "Font" section: the searchable select and the size stepper.
 fn font_section(weak: &WeakEntity<Gallery>, demo: &SettingsDemo) -> AnyElement {
-    v_flex()
-        .gap(px(14.0))
-        .child(SectionHeading::new("Font"))
+    settings_section(Some("Font".into()))
         .child(LabeledRow::new(
             "Family",
             SearchableSelect::new("settings-font", &demo.dialog_font),

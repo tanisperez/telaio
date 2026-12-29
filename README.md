@@ -72,8 +72,11 @@ Postino as the reference implementation.
   `ThemeCard`, `ThemePicker` (a card per color theme, `ColorTheme`), `HoverInput` (the "Contrast" inputs: hover, focus halo, error and disabled
   states, `input_halo` for a container that draws an input's border), `text_field`,
   `text_field_with_error`, `TextArea` (multi line plain text),
-  `CodeEditor` (gpui-component's `Editor` in the app's box), `InlineMessage`, `Card`,
-  `ScrollbarOverlay`, `ProgressBar`, `Slider` (one value on a track, from a `SliderState` the app
+  `CodeEditor` (gpui-component's `Editor` in the app's box), `InlineMessage`, `NoticeBar` (the strip
+  under the title bar about what is open, with its actions and a close button), `title_button`,
+  `vertical_divider` and `no_drag` (the controls of a title bar), `Card`,
+  `ScrollbarOverlay`, `across_overlay` (the same at the bottom, with `PaintedAcross` as the handle of
+  what is painted and not laid out), `ProgressBar`, `Slider` (one value on a track, from a `SliderState` the app
   keeps), `Splitter` (a standalone resize handle for an edge no `ResizablePanelGroup` owns: it
   places the line and tracks the whole drag, the app keeps the size), `NumberStepper` (minus, readout and plus in one bordered box, as tall as a
   select), `SearchableSelect` (a select with an
@@ -85,7 +88,7 @@ Postino as the reference implementation.
   folders and files with an X to forget each, and footer actions, driven by a
   `WorkspaceSwitcherState`; ted's switcher), `SectionLabel`, the Settings
   dialog pieces (`settings_dialog`, `SettingsLayout` with its `SettingsCategory` list,
-  `LabeledRow`, `SectionHeading`, `FontPreview` with the app's sample lines), `UnderlineTabs`, `DocumentTabs`,
+  `LabeledRow`, `SectionHeading`, `settings_section`, `FontPreview` with the app's sample lines), `UnderlineTabs`, `DocumentTabs`,
   `KeyValueTable`, `EditableTable`, `DataTable` (with sortable headers and a totals row), `VirtualDataTable` (the same
   table over a virtualized body, for lists of any length), `TimeSeriesChart` (several series over
   one x axis, with hover tooltip, range selection, axis titles and point labels), `Chip`, rich popup menu rows

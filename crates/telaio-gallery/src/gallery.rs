@@ -13,8 +13,8 @@ use telaio_app::window::WindowCorners as _;
 use telaio_ui::components::CheckState;
 use telaio_ui::components::OpenOnClickExt as _;
 use telaio_ui::components::{
-    ScrollbarOverlay, SectionLabel, SegmentedControl, SegmentedItem, UnderlineTabItem,
-    UnderlineTabs, select_label_row, select_trigger,
+    PaintedAcross, ScrollbarOverlay, SectionLabel, SegmentedControl, SegmentedItem,
+    UnderlineTabItem, UnderlineTabs, select_label_row, select_trigger,
 };
 use telaio_ui::components::{SortColumn, SortOrder};
 use telaio_ui::{ColorTheme, Fonts, PaletteExt, ThemeChoice, ThemeFamily};
@@ -268,6 +268,8 @@ pub struct Gallery {
     pub(crate) split_share: f32,
     pub(crate) split_height: f32,
     pub(crate) split_drag: Option<Axis>,
+    /// The sideways scroll of the "Horizontal scrollbar" sample.
+    pub(crate) across: PaintedAcross,
     /// The values of the number stepper demos.
     pub(crate) stepper_font: f32,
     pub(crate) stepper_half: f32,
@@ -410,6 +412,7 @@ impl Gallery {
             split_share: 0.4,
             split_height: 90.0,
             split_drag: None,
+            across: PaintedAcross::default(),
             stepper_font: 13.0,
             stepper_half: 12.5,
             rows: rows.to_vec(),

@@ -36,7 +36,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::PaletteExt;
-use crate::metrics::{RADIUS_MD, SETTINGS_HEIGHT, SETTINGS_NAV_WIDTH, SETTINGS_WIDTH};
+use crate::metrics::{
+    RADIUS_MD, SETTINGS_HEIGHT, SETTINGS_NAV_WIDTH, SETTINGS_ROW_GAP, SETTINGS_WIDTH,
+};
 
 use super::modal::{MODAL_INNER_RADIUS, ModalPlacement, framed_dialog, modal_footer, modal_header};
 use super::scrollbar::ScrollbarOverlay;
@@ -342,6 +344,13 @@ fn nav_item(
     };
     item.child(Icon::new(category.icon).small())
         .child(category.label)
+}
+
+/// A section of a settings page: its rows, one under another, below an optional heading.
+pub fn settings_section(title: Option<SharedString>) -> Div {
+    v_flex()
+        .gap(px(SETTINGS_ROW_GAP))
+        .children(title.map(SectionHeading::new))
 }
 
 /// A full width 1 px divider between sections. `flex_none`, or the scrolled body, whose content

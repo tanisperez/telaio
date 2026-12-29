@@ -307,6 +307,20 @@ pub const SCROLLBAR_GUTTER: f32 = 12.0;
 
 pub const SWITCHER_SCROLLBAR_GUTTER: f32 = 12.0;
 
+/// Side of a [`crate::components::title_button`] and of its icon.
+pub const TITLE_BUTTON_SIZE: f32 = 26.0;
+pub const TITLE_BUTTON_ICON_SIZE: f32 = 16.0;
+
+/// Least height of a [`crate::components::NoticeBar`], which grows with a long text.
+pub const NOTICE_BAR_HEIGHT: f32 = 38.0;
+/// Side of its icon.
+pub const NOTICE_BAR_ICON_SIZE: f32 = 15.0;
+/// Height of the text buttons in it.
+pub const NOTICE_BAR_ACTION_HEIGHT: f32 = 24.0;
+
+/// Gap between the rows of a [`crate::components::settings_section`].
+pub const SETTINGS_ROW_GAP: f32 = 14.0;
+
 /// Height of a [`crate::components::NoticeButton`].
 pub const NOTICE_BUTTON_HEIGHT: f32 = 26.0;
 /// Text size of a [`crate::components::NoticeButton`].

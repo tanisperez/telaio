@@ -11,7 +11,7 @@ use telaio_ui::components::OpenOnClickExt as _;
 use telaio_ui::components::{
     DangerButton, GhostButton, IconButton, NoticeButton, PrimaryButton, SecondaryButton,
     menu_choice_item, menu_described_item, menu_shortcut_item, menu_toggle_item, rich_menu_width,
-    select_label_row, select_trigger,
+    select_label_row, select_trigger, title_button, vertical_divider,
 };
 use telaio_ui::metrics::RADIUS_LG;
 
@@ -186,6 +186,12 @@ impl Gallery {
                     .tooltip("Box 36")
                     .on_click(click(cx, "Box 36 icon button clicked")),
             )
+            .child(
+                title_button("ib-title", IconName::Search)
+                    .tooltip("Of a title bar")
+                    .on_click(click(cx, "Title bar button clicked")),
+            )
+            .child(vertical_divider(16.0, &cx.palette()))
             .child(
                 IconButton::new("ib-icon-16", IconName::RefreshCw)
                     .icon_size(16.0)

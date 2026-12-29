@@ -9,8 +9,8 @@ use telaio_ui::PaletteExt as _;
 
 use telaio_ui::Tone;
 use telaio_ui::components::{
-    Chip, EmptyState, InlineMessage, InlineMessageKind, MODIFIER_KEY, PrimaryButton, ProgressBar,
-    SecondaryButton, SegmentedItem, StatusBadge,
+    Chip, EmptyState, InlineMessage, InlineMessageKind, MODIFIER_KEY, NoticeBar, PrimaryButton,
+    ProgressBar, SecondaryButton, SegmentedItem, StatusBadge,
 };
 use telaio_ui::metrics::RADIUS_LG;
 
@@ -26,6 +26,7 @@ impl Gallery {
             .child(section("Status badges", self.render_status_badges(cx)))
             .child(section("Chips", self.render_chips(cx)))
             .child(section("Inline messages", self.render_inline_messages(cx)))
+            .child(section("Notice bars", self.render_notice_bars(cx)))
             .child(section("Progress bar", self.render_progress_bars(cx)))
             .child(section("Empty state", self.render_empty_state(cx)))
     }
@@ -127,6 +128,57 @@ impl Gallery {
             .child(InlineMessage::new(
                 InlineMessageKind::Info,
                 "Runs on this machine. Results are saved to .runs/",
+            ))
+    }
+
+    /// Notice bars: every kind, with actions, a control of the app, a name and a close button.
+    pub(crate) fn render_notice_bars(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = cx.palette();
+        let act = |text: &'static str| Self::act(cx, move |this, _, cx| this.record(text, cx));
+        v_flex()
+            .gap_2()
+            .border_1()
+            .border_color(palette.border)
+            .child(
+                NoticeBar::new(
+                    "gallery-notice-info",
+                    InlineMessageKind::Info,
+                    "This file looks like EBCDIC.",
+                )
+                .action("Read as EBCDIC 1145", act("Read as EBCDIC clicked"))
+                .on_close(act("Notice closed")),
+            )
+            .child(
+                NoticeBar::new(
+                    "gallery-notice-warning",
+                    InlineMessageKind::Warning,
+                    "has changes that are not saved",
+                )
+                .icon(gpui_kit::assets::IconName::Pencil)
+                .name("landscape.png")
+                .action("Discard", act("Discard clicked"))
+                .control(
+                    PrimaryButton::new("gallery-notice-save", "Save")
+                        .on_click(Self::click(cx, |this, _, cx| {
+                            this.record("Save clicked", cx)
+                        })),
+                ),
+            )
+            .child(
+                NoticeBar::new(
+                    "gallery-notice-danger",
+                    InlineMessageKind::Danger,
+                    "The file cannot be saved: there is no room left on the disk. Nothing was \
+                     written, and the file is as it was before. A long text wraps, and the bar \
+                     grows with it.",
+                )
+                .action("Try again", act("Try again clicked"))
+                .on_close(act("Notice closed")),
+            )
+            .child(NoticeBar::new(
+                "gallery-notice-success",
+                InlineMessageKind::Success,
+                "Saved. The original is in customers.dat.bak",
             ))
     }
 
