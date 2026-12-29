@@ -24,8 +24,8 @@
 use std::rc::Rc;
 
 use gpui_kit::IntoElement;
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::{ActiveTheme as _, Icon};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -50,13 +50,15 @@ impl Clone for ItemKind {
     }
 }
 
-/// One item of a menu: a label and what it does, maybe disabled or checked.
+/// One item of a menu: a label and what it does, maybe with an icon, disabled or checked.
 #[derive(Clone)]
 pub struct MenuItem {
     label: SharedString,
     kind: ItemKind,
     disabled: bool,
     checked: bool,
+    /// Boxed, as an icon is big and most items have none.
+    icon: Option<Box<Icon>>,
 }
 
 impl MenuItem {
@@ -67,6 +69,7 @@ impl MenuItem {
             kind: ItemKind::Action(action),
             disabled: false,
             checked: false,
+            icon: None,
         }
     }
 
@@ -80,12 +83,19 @@ impl MenuItem {
             kind: ItemKind::Handler(Rc::new(handler)),
             disabled: false,
             checked: false,
+            icon: None,
         }
     }
 
     /// Shows the item grayed out and ignores clicks on it.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Shows an icon before the label.
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = Some(Box::new(icon.into()));
         self
     }
 
@@ -114,6 +124,10 @@ impl MenuItem {
         let item = PopupMenuItem::new(self.label)
             .disabled(self.disabled)
             .checked(self.checked);
+        let item = match self.icon {
+            Some(icon) => item.icon(*icon),
+            None => item,
+        };
         match self.kind {
             ItemKind::Action(action) => item.action(action),
             ItemKind::Handler(handler) => item.on_click(move |_, window, cx| handler(window, cx)),

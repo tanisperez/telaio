@@ -30,6 +30,7 @@ use telaio_text::{EditKind, Position, SearchQuery, Selection};
 
 use super::change_panel::ChangePanel;
 use super::completion::{CompletionMenu, CompletionProvider, CompletionTrigger, ShowCompletion};
+use super::language::LanguageServices;
 use crate::metrics::{
     EDITOR_GUTTER_ICON_SIZE, EDITOR_GUTTER_ICONS, EDITOR_GUTTER_PADDING, EDITOR_GUTTER_RIGHT,
     EDITOR_SCROLLBAR_WIDTH, EDITOR_TEXT_PADDING,
@@ -52,6 +53,7 @@ use crate::state::tags::tag_pair;
 use crate::state::vim::{Vim, VimCommand};
 use crate::state::wrap::wraps_by_default;
 use crate::syntax_colors::SyntaxColors;
+use telaio_syntax::Severity;
 use telaio_ui::PaletteExt;
 use telaio_ui::components::{EditActions, EditState, MenuEntries, MenuItem, edit_entries};
 
@@ -206,6 +208,9 @@ actions!(
 const HOVER_OFFSET_Y: f32 = 20.0;
 /// The decoration index that marks the Ctrl link in a painted segment's runs.
 const LINK_RUN: usize = usize::MAX;
+/// The same for the problems of the language.
+const ERROR_RUN: usize = usize::MAX - 1;
+const WARNING_RUN: usize = usize::MAX - 2;
 
 /// Side of the chevron that folds a block, centered in the gutter's right padding.
 const FOLD_ICON_SIZE: f32 = 12.0;
@@ -589,7 +594,9 @@ pub struct EditorView {
     /// What the pointer shows a tooltip for ([`Self::set_hover`]).
     hover_provider: Option<HoverProvider>,
     /// The tooltip on screen: the range it explains, its text and where it shows.
-    hover: Option<(Range<usize>, SharedString, Point<Pixels>)>,
+    pub(crate) hover: Option<(Range<usize>, SharedString, Point<Pixels>)>,
+    /// What the language of the document answers (`views::language`).
+    pub(crate) language: LanguageServices,
     /// What Ctrl+click follows ([`Self::set_links`]).
     link_provider: Option<LinkProvider>,
     /// The link under the pointer while Ctrl (Cmd on macOS) is held: underlined, and followed on
@@ -732,6 +739,7 @@ impl EditorView {
             line_backgrounds: Vec::new(),
             hover_provider: None,
             hover: None,
+            language: LanguageServices::default(),
             link_provider: None,
             link: None,
             pointer_offset: None,
@@ -793,6 +801,8 @@ impl EditorView {
 
     /// Replaces the whole text, as a new document (see [`EditorState::set_text`]).
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.close_completion(cx);
+        self.hide_tip();
         self.state.set_text(text);
         self.notified_version = self.state.buffer.version();
         self.painted.clear();
@@ -807,6 +817,8 @@ impl EditorView {
     /// where it still exists: an app's "Format". Sends no [`EditorEvent::Changed`], as the app
     /// made the change. Nothing happens when the text is read only.
     pub fn replace_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.close_completion(cx);
+        self.hide_tip();
         let cursor = self.state.cursor;
         let len = self.state.buffer.len();
         self.state
@@ -844,6 +856,10 @@ impl EditorView {
     }
 
     pub fn set_language(&mut self, language: telaio_syntax::Language, cx: &mut Context<Self>) {
+        if self.state.syntax.language != language {
+            self.close_completion(cx);
+            self.hide_tip();
+        }
         self.state.syntax.set_language(language);
         cx.notify();
     }
@@ -1082,6 +1098,7 @@ impl EditorView {
             self.notified_version = version;
             // The marks no longer match the text: their panel goes.
             self.change_panel = None;
+            self.hide_tip();
             cx.emit(EditorEvent::Changed);
         }
     }
@@ -1395,12 +1412,19 @@ impl Render for EditorView {
             .hover
             .as_ref()
             .map(|(_, text, position)| (text, position));
-        let tooltip = gutter_tip.or(hover).map(|(text, position)| {
+        let tooltip = match gutter_tip.or(hover) {
+            Some((text, position)) => {
+                let tooltip = Tooltip::new(text.clone()).build(window, cx);
+                Some((tooltip.into_any_element(), *position))
+            }
+            None => self.render_language_tip(cx),
+        };
+        let tooltip = tooltip.map(|(tooltip, position)| {
             deferred(
                 anchored()
-                    .position(*position + point(px(0.0), px(HOVER_OFFSET_Y)))
+                    .position(position + point(px(0.0), px(HOVER_OFFSET_Y)))
                     .snap_to_window_with_margin(px(8.0))
-                    .child(Tooltip::new(text.clone()).build(window, cx)),
+                    .child(tooltip),
             )
             .with_priority(1)
         });
@@ -1634,6 +1658,10 @@ impl Render for EditorView {
             let entries = entries.section(wrap_entries(wrap));
             entries.render(menu.action_context(focus), window, cx)
         });
+        if self.offers_language() && !self.focus_handle.is_focused(window) {
+            // The focus went away while the language was answering.
+            self.close_completion(cx);
+        }
         let completion = self.render_completion(cx);
         let change = self.render_change_panel(window, cx);
         let command_line = self.render_vim_command_line(cx);
@@ -2210,6 +2238,15 @@ impl Element for EditorElement {
                 let segment_start = state.buffer.line_to_byte(line) + start_column;
                 let segment_end = segment_start + line_text.len();
                 let mut decorated = decorations_in(&editor.decorations, segment_start..segment_end);
+                for (range, problem) in state.syntax.problems(segment_start..segment_end) {
+                    let start = range.start.max(segment_start) - segment_start;
+                    let end = range.end.min(segment_end) - segment_start;
+                    let run = match problem.severity {
+                        Severity::Error => ERROR_RUN,
+                        Severity::Warning => WARNING_RUN,
+                    };
+                    decorated = with_link(&decorated, start..end, run);
+                }
                 if let Some(link) = &editor.link
                     && link.start < segment_end
                     && link.end > segment_start
@@ -2235,7 +2272,12 @@ impl Element for EditorElement {
                                 strikethrough: None,
                             };
                         }
-                        let decoration = decoration.map(|index| &editor.decorations[index]);
+                        let problem = match decoration {
+                            Some(ERROR_RUN) => Some(palette.danger),
+                            Some(WARNING_RUN) => Some(palette.warning),
+                            _ => None,
+                        };
+                        let decoration = decoration.and_then(|at| editor.decorations.get(at));
                         TextRun {
                             len,
                             font: font.clone(),
@@ -2247,6 +2289,7 @@ impl Element for EditorElement {
                                 .and_then(|decoration| decoration.background),
                             underline: decoration
                                 .and_then(|decoration| decoration.wavy_underline)
+                                .or(problem)
                                 .map(|color| UnderlineStyle {
                                     thickness: px(1.0),
                                     color: Some(color),
@@ -3422,7 +3465,7 @@ impl EditorElement {
                 editor.state.scroll_by(-dx, -dy);
                 if before != (editor.state.scroll_x, editor.state.scroll_y) {
                     // The text moved from under the tooltip.
-                    editor.hover = None;
+                    editor.hide_tip();
                     editor.gutter_tip = None;
                     cx.notify();
                 }
@@ -3434,6 +3477,7 @@ impl EditorElement {
         // do. The event goes on to the context menu, which opens on it.
         let editor = self.editor.clone();
         let right_hitbox = hitbox.clone();
+        let move_hitbox = hitbox.clone();
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if !phase.bubble()
                 || event.button != MouseButton::Right
@@ -3449,7 +3493,7 @@ impl EditorElement {
                 let offset = editor.state.buffer.position_to_offset(position);
                 editor.menu_offset = Some(offset);
                 // The menu opens where the tooltip was.
-                editor.hover = None;
+                editor.hide_tip();
                 editor.close_completion(cx);
                 if !editor.state.is_selected(offset) {
                     editor.state.set_cursor(position, false);
@@ -3491,7 +3535,7 @@ impl EditorElement {
                 .find(|(bounds, _)| bounds.contains(&event.position))
             {
                 editor.update(cx, |editor, cx| {
-                    editor.hover = None;
+                    editor.hide_tip();
                     editor.gutter_tip = None;
                     editor.close_completion(cx);
                     cx.emit(EditorEvent::GutterIcon {
@@ -3508,7 +3552,7 @@ impl EditorElement {
                 .find(|(bounds, _)| bounds.contains(&event.position))
             {
                 editor.update(cx, |editor, cx| {
-                    editor.hover = None;
+                    editor.hide_tip();
                     editor.close_completion(cx);
                     let open = editor.change_panel.as_ref().map(|panel| panel.index);
                     if open == Some(*index) {
@@ -3521,7 +3565,7 @@ impl EditorElement {
                 return;
             }
             editor.update(cx, |editor, cx| {
-                editor.hover = None;
+                editor.hide_tip();
                 editor.close_completion(cx);
                 editor.close_change_panel(cx);
             });
@@ -3669,6 +3713,7 @@ impl EditorElement {
                 return;
             }
             let over_gutter = gutter_hitbox.is_hovered(window);
+            let over_text = move_hitbox.is_hovered(window);
             editor.update(cx, |editor, cx| {
                 // A repaint only when it changes, so moving the pointer costs nothing otherwise.
                 if editor.gutter_hovered != over_gutter {
@@ -3740,6 +3785,16 @@ impl EditorElement {
                         editor.state.buffer.position_to_offset(position)
                     });
                     if editor.update_hover(offset, event.position, cx) {
+                        cx.notify();
+                    }
+                }
+                if event.pressed_button.is_none() && editor.state.syntax.language.is_custom() {
+                    let over = text.contains(&event.position) && !over_gutter && over_text;
+                    let offset = over.then(|| {
+                        let position = editor.position_at(event.position - text.origin);
+                        editor.state.buffer.position_to_offset(position)
+                    });
+                    if editor.update_language_tip(offset, event.position, cx) {
                         cx.notify();
                     }
                 }

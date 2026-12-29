@@ -1,6 +1,6 @@
 //! The autocompletion menu of an editor: the app's rows for the cursor, under it, with the arrow
 //! keys, Enter or Tab to insert one and Escape to close it. The app gives what to complete with
-//! [`EditorView::set_completion`]; the editor asks it again after every edit while the menu is
+//! [`EditorView::set_completion`], or the language of the document does (`views::language`); the editor asks it again after every edit while the menu is
 //! open, and opens the menu when the typed text is a trigger or on `Ctrl+Space`. The look is the
 //! one of Postino's field autocompletion: an overlay panel with mono labels and their detail on
 //! the right, the selected row in the accent color.
@@ -100,6 +100,16 @@ impl EditorView {
         let text = self.state.buffer.to_text();
         let offset = self.state.buffer.position_to_offset(self.state.cursor);
         let items = provider(&text, offset, explicit, cx);
+        self.set_completion_rows(items, explicit, cx);
+    }
+
+    /// Opens the menu with `items`, or changes the ones of the open menu. Closes it with none.
+    pub(crate) fn set_completion_rows(
+        &mut self,
+        items: Vec<CompletionItem>,
+        explicit: bool,
+        cx: &mut Context<Self>,
+    ) {
         if items.is_empty() {
             self.completion = None;
         } else {
@@ -120,6 +130,7 @@ impl EditorView {
     /// After typing `text`: opens the menu when it is a trigger, or follows the open one.
     pub(crate) fn completion_after_typing(&mut self, text: &str, cx: &mut Context<Self>) {
         let Some((_, trigger)) = &self.completion_provider else {
+            self.language_typed(text, cx);
             return;
         };
         if self.completion.is_some() || trigger(text) {
@@ -129,6 +140,10 @@ impl EditorView {
 
     /// After an edit other than typing (Backspace, a paste): follows the open menu.
     pub(crate) fn completion_after_edit(&mut self, cx: &mut Context<Self>) {
+        if self.completion_provider.is_none() {
+            self.language_edited(cx);
+            return;
+        }
         if self.completion.is_some() {
             self.refresh_completion(false, cx);
         }
@@ -136,6 +151,7 @@ impl EditorView {
 
     /// Closes the menu. Returns whether it was open.
     pub(crate) fn close_completion(&mut self, cx: &mut Context<Self>) -> bool {
+        self.stop_completion();
         if self.completion.take().is_some() {
             cx.notify();
             true
@@ -174,9 +190,12 @@ impl EditorView {
 
     /// Replaces what was typed with `item`'s text, as one edit.
     fn insert_completion(&mut self, item: CompletionItem, cx: &mut Context<Self>) {
+        self.stop_completion();
         let len = self.state.buffer.len();
         let range = item.replace.start.min(len)..item.replace.end.min(len);
-        self.state.replace(range, &item.insert, EditKind::Other);
+        let ending = self.state.buffer.line_ending().as_str();
+        let text = item.insert.replace("\r\n", "\n").replace('\n', ending);
+        self.state.replace(range, &text, EditKind::Other);
         self.state.scroll_to_cursor();
         self.emit_if_changed(cx);
         cx.notify();
@@ -186,7 +205,13 @@ impl EditorView {
     pub(crate) fn show_completion(&mut self, cx: &mut Context<Self>) {
         // Without completion the key does nothing, but it is still taken: let through, the
         // platform's text input typed it as a space (ted #109).
-        if self.completion_provider.is_none() || self.state.read_only {
+        if self.state.read_only {
+            return;
+        }
+        if self.completion_provider.is_none() {
+            if self.language_completes() {
+                self.ask_completion(true, cx);
+            }
             return;
         }
         self.completion = None;

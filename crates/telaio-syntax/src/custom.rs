@@ -15,11 +15,79 @@ use telaio_text::TextChange;
 
 use crate::{Comment, ConfigTarget, Highlight, HighlightSpan, Language};
 
-/// Reads the text of a custom language.
+/// Reads the text of a custom language. Every method may block: they are called in the background.
 pub trait Analyzer: Send + Sync {
-    /// The colors and the links of `text`, a whole document. It may block: it is called on the
-    /// thread of [`SyntaxTree::parse`](crate::SyntaxTree::parse).
+    /// The colors, the links and the problems of `text`, a whole document. Called on the thread of
+    /// [`SyntaxTree::parse`](crate::SyntaxTree::parse).
     fn analyze(&self, text: &str) -> Analysis;
+
+    /// What else it does. The editor asks for nothing more. Cheap: not in the background.
+    fn services(&self) -> Services {
+        Services::default()
+    }
+
+    /// What can be written at the byte `offset` of `text`.
+    fn complete(&self, text: &str, offset: usize) -> Completions {
+        let _ = (text, offset);
+        Completions::default()
+    }
+
+    /// What there is at the byte `offset` of `text`, for a tooltip.
+    fn hover(&self, text: &str, offset: usize) -> Option<HoverText> {
+        let _ = (text, offset);
+        None
+    }
+}
+
+/// What an [`Analyzer`] does besides [`Analyzer::analyze`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Services {
+    pub completes: bool,
+    /// Besides the words, what makes the editor ask how to go on when it is typed, as `.`.
+    pub triggers: Vec<String>,
+    pub hovers: bool,
+}
+
+/// The answer of [`Analyzer::complete`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Completions {
+    /// Where what they replace starts, before the offset asked for and in its line. Without it, the
+    /// word before the offset.
+    pub start: Option<usize>,
+    /// All of them, in order: the editor leaves the ones that go with what is typed.
+    pub items: Vec<Completion>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Completion {
+    pub label: String,
+    /// A few words at the right. It may be empty.
+    pub detail: String,
+    /// What it is, under the list. It may be empty.
+    pub documentation: String,
+    /// What is written.
+    pub insert: String,
+}
+
+/// The answer of [`Analyzer::hover`]. Any of the two may be empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HoverText {
+    /// In the font of the code.
+    pub title: String,
+    pub text: String,
+}
+
+/// Something wrong in the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub severity: Severity,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
 }
 
 /// What an [`Analyzer`] finds. Ranges are in bytes. They are expected in order and without
@@ -30,6 +98,9 @@ pub struct Analysis {
     pub colors: Vec<(Range<usize>, Option<Highlight>)>,
     /// What go to definition follows.
     pub links: Vec<(Range<usize>, ConfigTarget)>,
+    /// Underlined, in any order. An empty one takes the character after it, or the one before at the
+    /// end of a line.
+    pub problems: Vec<(Range<usize>, Problem)>,
 }
 
 /// The comment of a [`LanguageDefinition`], as [`Comment`] with owned text.
@@ -192,6 +263,19 @@ impl Language {
         all
     }
 
+    /// Whether it was added with [`Language::add`].
+    pub fn is_custom(self) -> bool {
+        matches!(self, Language::Custom(_))
+    }
+
+    /// Who reads the text of a language added with [`Language::add`].
+    pub fn analyzer(self) -> Option<Arc<dyn Analyzer>> {
+        match self {
+            Language::Custom(language) => language.analyzer(),
+            _ => None,
+        }
+    }
+
     /// The built-in language that parses this one: itself, except for an added one, whose
     /// analyzer is left out. For a fragment of a document, and for the main thread.
     pub fn built_in(self) -> Language {
@@ -226,6 +310,9 @@ pub(crate) struct Analyzed {
     /// Each range with the index of its target.
     links: Vec<(Range<usize>, usize)>,
     targets: Arc<[ConfigTarget]>,
+    /// Each range with the index of its problem.
+    problems: Vec<(Range<usize>, usize)>,
+    messages: Arc<[Problem]>,
 }
 
 impl Analyzed {
@@ -235,10 +322,21 @@ impl Analyzed {
         let mut links = analysis.links;
         keep_valid(&mut links, text);
         let (ranges, targets): (Vec<_>, Vec<_>) = links.into_iter().unzip();
+        let mut problems = analysis.problems;
+        for (range, _) in &mut problems {
+            if range.start == range.end {
+                *range = beside(text, range.start);
+            }
+        }
+        problems.sort_by_key(|(range, _)| range.start);
+        keep_valid(&mut problems, text);
+        let (places, messages): (Vec<_>, Vec<_>) = problems.into_iter().unzip();
         Self {
             colors,
             links: ranges.into_iter().zip(0..).collect(),
             targets: targets.into(),
+            problems: places.into_iter().zip(0..).collect(),
+            messages: messages.into(),
         }
     }
 
@@ -246,6 +344,19 @@ impl Analyzed {
     pub fn edit(&mut self, change: &TextChange) {
         shift(&mut self.colors, change);
         shift(&mut self.links, change);
+        shift(&mut self.problems, change);
+    }
+
+    /// The problems inside `clip`, in order.
+    pub fn problems(
+        &self,
+        clip: Range<usize>,
+    ) -> impl Iterator<Item = (Range<usize>, &Problem)> + '_ {
+        let from = (self.problems).partition_point(|(range, _)| range.end <= clip.start);
+        self.problems[from..]
+            .iter()
+            .take_while(move |(range, _)| range.start < clip.end)
+            .map(|(range, problem)| (range.clone(), &self.messages[*problem]))
     }
 
     /// The link at `offset`, its end included.
@@ -290,6 +401,20 @@ impl Analyzed {
         out.extend(next);
         out.extend(base);
         out
+    }
+}
+
+/// The character after `offset`, or the one before it at the end of a line.
+fn beside(text: &str, offset: usize) -> Range<usize> {
+    let Some((before, after)) = text.split_at_checked(offset) else {
+        return offset..offset;
+    };
+    match after.chars().next().filter(|c| !matches!(c, '\n' | '\r')) {
+        Some(next) => offset..offset + next.len_utf8(),
+        None => {
+            let previous = before.chars().next_back().filter(|c| *c != '\n');
+            offset - previous.map_or(0, char::len_utf8)..offset
+        }
     }
 }
 
@@ -409,6 +534,55 @@ mod tests {
         one.remove();
         assert_eq!(detect("a.one"), Language::PlainText);
         assert!(!Language::all().contains(&one));
+    }
+
+    #[test]
+    fn problems_are_checked_and_follow_the_edits() {
+        struct Wrong;
+        impl Analyzer for Wrong {
+            fn analyze(&self, _: &str) -> Analysis {
+                let problem = |range: Range<usize>, message: &str| {
+                    let severity = Severity::Error;
+                    let message = message.to_string();
+                    (range, Problem { severity, message })
+                };
+                Analysis {
+                    problems: vec![
+                        problem(9..9, "end"),
+                        problem(0..2, "first"),
+                        problem(1..3, "over the first"),
+                        problem(4..4, "at the end of a line"),
+                        problem(6..7, "half a character"),
+                        problem(40..50, "out"),
+                    ],
+                    ..Analysis::default()
+                }
+            }
+        }
+        let mut wrong = definition("wrong");
+        wrong.analyzer = Some(Arc::new(Wrong));
+        let wrong = Language::add(wrong);
+        let mut buffer = Buffer::from_text("abcd\n ñxy");
+        buffer.track_changes();
+        let tree = SyntaxTree::parse(wrong, &buffer, None, MAX).expect("tree");
+        let found = |tree: &SyntaxTree, clip: Range<usize>| -> Vec<(Range<usize>, String)> {
+            (tree.problems(clip).into_iter())
+                .map(|(range, problem)| (range, problem.message.clone()))
+                .collect()
+        };
+        let all = [
+            (0..2, "first"),
+            (3..4, "at the end of a line"),
+            (9..10, "end"),
+        ];
+        let all = all.map(|(range, message)| (range, message.to_string()));
+        assert_eq!(found(&tree, 0..100), all);
+        assert_eq!(found(&tree, 2..5), all[1..2]);
+        buffer.insert(0, "--");
+        let changes = buffer.take_changes().expect("changes");
+        let moved = tree.edited(&changes, buffer.version());
+        assert_eq!(found(&moved, 0..100)[1].0, 5..6);
+        wrong.remove();
     }
 
     #[test]
@@ -557,6 +731,7 @@ mod tests {
                 (4..2, Some(Highlight::Type)),
             ],
             links: vec![(0..90, ConfigTarget::Name("a".into()))],
+            ..Analysis::default()
         };
         let analyzed = Analyzed::new(analysis, text);
         assert_eq!(

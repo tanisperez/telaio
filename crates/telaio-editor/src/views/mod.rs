@@ -7,4 +7,5 @@ pub mod editor;
 pub mod field;
 pub mod find;
 pub mod goto;
+pub(crate) mod language;
 pub mod vim;

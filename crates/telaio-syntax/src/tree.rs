@@ -8,7 +8,7 @@ use tree_sitter::{InputEdit, Parser, Point, QueryCursor, StreamingIterator, Text
 use crate::custom::Analyzed;
 use crate::grammar::{Grammar, grammar};
 use crate::highlight::resolve;
-use crate::{ConfigTarget, HighlightSpan, Language};
+use crate::{ConfigTarget, HighlightSpan, Language, Problem};
 use telaio_text::{Buffer, Rope, TextChange};
 
 /// A [`TextChange`] in tree-sitter's terms.
@@ -136,6 +136,12 @@ impl SyntaxTree {
             Some(analyzed) => analyzed.paint(spans, range),
             None => spans,
         }
+    }
+
+    /// The problems a language the app added found inside `range`, in order.
+    pub fn problems(&self, range: Range<usize>) -> Vec<(Range<usize>, &Problem)> {
+        (self.inner.analyzed.as_ref())
+            .map_or_else(Vec::new, |analyzed| analyzed.problems(range).collect())
     }
 
     /// The link of an added language at `offset`, with its range. As with the colors, it follows

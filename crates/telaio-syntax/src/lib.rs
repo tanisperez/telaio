@@ -39,7 +39,10 @@ mod tree;
 
 pub use batch::highlight_batch_line;
 pub use config::{ConfigTarget, config_reference_at, config_symbols};
-pub use custom::{Analysis, Analyzer, CommentDefinition, CustomLanguage, LanguageDefinition};
+pub use custom::{
+    Analysis, Analyzer, CommentDefinition, Completion, Completions, CustomLanguage, HoverText,
+    LanguageDefinition, Problem, Services, Severity,
+};
 pub use editorconfig::highlight_editorconfig_line;
 pub use gitignore::highlight_gitignore_line;
 pub use highlight::{Highlight, HighlightSpan};

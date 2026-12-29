@@ -6,6 +6,7 @@ pub mod fold;
 pub mod goto;
 pub mod guides;
 pub mod gutter;
+pub mod language;
 pub mod minimap;
 pub mod occurrences;
 pub mod syntax;

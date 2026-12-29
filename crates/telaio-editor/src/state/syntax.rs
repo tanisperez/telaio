@@ -9,9 +9,11 @@
 //! start one.
 
 use std::fmt;
+use std::sync::Arc;
 
 use telaio_syntax::{
-    ConfigTarget, Highlight, HighlightSpan, Language, SyntaxTree, highlight_log_line,
+    Analyzer, ConfigTarget, Highlight, HighlightSpan, Language, Problem, SyntaxTree,
+    highlight_log_line,
 };
 use telaio_text::Buffer;
 
@@ -169,6 +171,22 @@ impl Syntax {
     /// The link of a language the app added at `offset`, with its range, for go to definition.
     pub fn link_at(&self, offset: usize) -> Option<(std::ops::Range<usize>, ConfigTarget)> {
         self.tree.as_ref()?.link_at(offset)
+    }
+
+    /// Who reads the text, for a language the app added. `None` for a text too big for it.
+    pub fn analyzer(&self, buffer: &Buffer) -> Option<Arc<dyn Analyzer>> {
+        if !self.parses(buffer) {
+            return None;
+        }
+        self.language.analyzer()
+    }
+
+    /// The problems a language the app added found inside `range`, in order.
+    pub fn problems(
+        &self,
+        range: std::ops::Range<usize>,
+    ) -> Vec<(std::ops::Range<usize>, &Problem)> {
+        (self.tree.as_ref()).map_or_else(Vec::new, |tree| tree.problems(range))
     }
 
     /// The spans of the start of every line in `lines` (at most `max_bytes` of each), each
