@@ -1,14 +1,13 @@
-//! Maven POMs, GitLab CI pipelines and JSP pages (ted #177, #178, #180): languages that are XML,
-//! YAML and HTML to their grammars, with a little more of their own, written here with small
-//! scanners and no grammar:
+//! Maven POMs and GitLab CI pipelines (ted #177, #178): languages that are XML and YAML to their
+//! grammars, with a little more of their own, written here with small scanners and no grammar:
 //!
 //! - what is painted over the grammar's colors: `${properties}` in a POM, `$VARIABLES` in a
-//!   pipeline, and the scriptlets, directives and EL expressions of a JSP ([`overlay_spans`]);
+//!   pipeline ([`overlay_spans`]);
 //! - their definitions, for the outline and go to definition by name ([`config_symbols`]): the
 //!   properties, dependencies, plugins and modules of a POM, the stages, jobs, templates, anchors
 //!   and variables of a pipeline;
 //! - what the name under a cursor points at ([`config_reference_at`]): a name defined somewhere
-//!   in the folder, or a file (a module's `pom.xml`, a `local` include, a JSP include).
+//!   in the folder, or a file (a module's `pom.xml`, a `local` include).
 
 use std::ops::Range;
 
@@ -25,7 +24,6 @@ pub(crate) fn overlay_spans(
     match language {
         Language::Maven => properties(text, offset),
         Language::GitLabCi => variables(text, offset),
-        Language::Jsp => jsp(text, offset),
         _ => Vec::new(),
     }
 }
@@ -94,240 +92,6 @@ fn variables(text: &str, offset: usize) -> Vec<(Range<usize>, Vec<HighlightSpan>
         i = end.max(i + 1);
     }
     out
-}
-
-/// The words of Java painted as keywords in a scriptlet.
-const JAVA_KEYWORDS: [&str; 40] = [
-    "abstract",
-    "boolean",
-    "break",
-    "byte",
-    "case",
-    "catch",
-    "char",
-    "class",
-    "continue",
-    "default",
-    "do",
-    "double",
-    "else",
-    "enum",
-    "extends",
-    "final",
-    "finally",
-    "float",
-    "for",
-    "if",
-    "implements",
-    "import",
-    "instanceof",
-    "int",
-    "interface",
-    "long",
-    "new",
-    "private",
-    "protected",
-    "public",
-    "return",
-    "short",
-    "static",
-    "super",
-    "switch",
-    "this",
-    "throw",
-    "try",
-    "void",
-    "while",
-];
-
-/// The words of EL painted as keywords.
-const EL_KEYWORDS: [&str; 13] = [
-    "and",
-    "or",
-    "not",
-    "eq",
-    "ne",
-    "lt",
-    "gt",
-    "le",
-    "ge",
-    "empty",
-    "div",
-    "mod",
-    "instanceof",
-];
-
-/// The scriptlets (`<% %>`, `<%= %>`, `<%! %>`), directives (`<%@ page %>`), comments (`<%-- --%>`)
-/// and EL expressions (`${ }`, `#{ }`) of a JSP. An element without its end runs to the end of
-/// `text`.
-fn jsp(text: &str, offset: usize) -> Vec<(Range<usize>, Vec<HighlightSpan>)> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        if text[i..].starts_with("<%--") {
-            let end = text[i + 4..]
-                .find("--%>")
-                .map_or(text.len(), |found| i + 4 + found + 4);
-            out.push((
-                offset + i..offset + end,
-                vec![span(i..end, offset, Highlight::Comment)],
-            ));
-            i = end;
-        } else if text[i..].starts_with("<%") {
-            let end = text[i + 2..]
-                .find("%>")
-                .map_or(text.len(), |found| i + 2 + found + 2);
-            let directive = text[i..].starts_with("<%@");
-            let open = match bytes.get(i + 2) {
-                Some(b'@' | b'=' | b'!') => 3,
-                _ => 2,
-            };
-            let inner_end = if text[..end].ends_with("%>") && end >= i + open + 2 {
-                end - 2
-            } else {
-                end
-            };
-            let mut spans = vec![span(i..i + open, offset, Highlight::Keyword)];
-            match directive {
-                true => directive_spans(text, i + open..inner_end, offset, &mut spans),
-                false => code_spans(
-                    text,
-                    i + open..inner_end,
-                    offset,
-                    &JAVA_KEYWORDS,
-                    &mut spans,
-                ),
-            }
-            if inner_end < end {
-                spans.push(span(inner_end..end, offset, Highlight::Keyword));
-            }
-            out.push((offset + i..offset + end, spans));
-            i = end;
-        } else if (bytes[i] == b'$' || bytes[i] == b'#') && bytes.get(i + 1) == Some(&b'{') {
-            let end = text[i..]
-                .find('}')
-                .map_or(text.len(), |found| i + found + 1);
-            let inner_end = if text[..end].ends_with('}') {
-                end - 1
-            } else {
-                end
-            };
-            let mut spans = vec![span(i..i + 2, offset, Highlight::Keyword)];
-            code_spans(text, i + 2..inner_end, offset, &EL_KEYWORDS, &mut spans);
-            if inner_end < end {
-                spans.push(span(inner_end..end, offset, Highlight::Keyword));
-            }
-            out.push((offset + i..offset + end, spans));
-            i = end;
-        } else {
-            i += text[i..].chars().next().map_or(1, char::len_utf8);
-        }
-    }
-    out
-}
-
-/// `page import="a.b.C"`: the directive as a keyword, attribute names as attributes, values as
-/// strings.
-fn directive_spans(text: &str, range: Range<usize>, offset: usize, spans: &mut Vec<HighlightSpan>) {
-    let bytes = text.as_bytes();
-    let mut i = range.start;
-    let mut first = true;
-    while i < range.end {
-        let c = bytes[i];
-        if c == b'"' || c == b'\'' {
-            let stop = text[i + 1..range.end]
-                .find(c as char)
-                .map_or(range.end, |found| i + 1 + found + 1);
-            spans.push(span(i..stop, offset, Highlight::String));
-            i = stop;
-        } else if is_word(c) {
-            let mut j = i;
-            while j < range.end && (is_word(bytes[j]) || bytes[j] == b'-' || bytes[j] == b':') {
-                j += 1;
-            }
-            let highlight = match first {
-                true => Highlight::Keyword,
-                false => Highlight::Attribute,
-            };
-            first = false;
-            spans.push(span(i..j, offset, highlight));
-            i = j;
-        } else {
-            i += text[i..].chars().next().map_or(1, char::len_utf8);
-        }
-    }
-}
-
-/// Java in a scriptlet, or an EL expression: keywords, strings, numbers, calls as functions,
-/// capitalized names as types and the rest as variables.
-fn code_spans(
-    text: &str,
-    range: Range<usize>,
-    offset: usize,
-    keywords: &[&str],
-    spans: &mut Vec<HighlightSpan>,
-) {
-    let bytes = text.as_bytes();
-    let mut i = range.start;
-    while i < range.end {
-        let c = bytes[i];
-        if text[i..range.end].starts_with("//") {
-            let stop = text[i..range.end]
-                .find('\n')
-                .map_or(range.end, |found| i + found);
-            spans.push(span(i..stop, offset, Highlight::Comment));
-            i = stop;
-        } else if text[i..range.end].starts_with("/*") {
-            let stop = text[i + 2..range.end]
-                .find("*/")
-                .map_or(range.end, |found| i + 2 + found + 2);
-            spans.push(span(i..stop, offset, Highlight::Comment));
-            i = stop;
-        } else if c == b'"' || c == b'\'' {
-            let mut j = i + 1;
-            while j < range.end && bytes[j] != c {
-                if bytes[j] == b'\\' {
-                    j += 1;
-                }
-                j += 1;
-            }
-            let stop = (j + 1).min(range.end);
-            spans.push(span(i..stop, offset, Highlight::String));
-            i = stop;
-        } else if c.is_ascii_digit() {
-            let mut j = i;
-            while j < range.end && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'.') {
-                j += 1;
-            }
-            spans.push(span(i..j, offset, Highlight::Number));
-            i = j;
-        } else if is_word(c) {
-            let mut j = i;
-            while j < range.end && is_word(bytes[j]) {
-                j += 1;
-            }
-            let word = &text[i..j];
-            let next = text[j..range.end].trim_start().as_bytes().first().copied();
-            let highlight = if keywords.contains(&word) {
-                Highlight::Keyword
-            } else if word == "true" || word == "false" {
-                Highlight::Boolean
-            } else if word == "null" {
-                Highlight::Constant
-            } else if next == Some(b'(') {
-                Highlight::Function
-            } else if c.is_ascii_uppercase() {
-                Highlight::Type
-            } else {
-                Highlight::Variable
-            };
-            spans.push(span(i..j, offset, highlight));
-            i = j;
-        } else {
-            i += text[i..].chars().next().map_or(1, char::len_utf8);
-        }
-    }
 }
 
 /// The definitions of a POM or a pipeline, in the order they appear. Empty for other languages.
@@ -654,7 +418,7 @@ pub enum ConfigTarget {
     File(String),
 }
 
-/// The name or the path under `offset` of a POM, a pipeline or a JSP, and what it points at.
+/// The name or the path under `offset` of a POM or a pipeline, and what it points at.
 pub fn config_reference_at(
     language: Language,
     text: &str,
@@ -663,7 +427,6 @@ pub fn config_reference_at(
     match language {
         Language::Maven => pom_reference(text, offset),
         Language::GitLabCi => pipeline_reference(text, offset),
-        Language::Jsp => jsp_reference(text, offset),
         _ => None,
     }
 }
@@ -787,32 +550,6 @@ fn pipeline_reference(text: &str, offset: usize) -> Option<(Range<usize>, Config
     }
     let start = range.start + (word.len() - name.len());
     Some((start..range.end, ConfigTarget::Name(name.to_string())))
-}
-
-/// `file="..."` of an include directive and `page="..."` of `<jsp:include>` go to the file; a
-/// class name in an import or a scriptlet goes to its class.
-fn jsp_reference(text: &str, offset: usize) -> Option<(Range<usize>, ConfigTarget)> {
-    let quoted = run_at(text, offset, |c| c != '"' && c != '\n');
-    if let Some(range) = quoted.clone()
-        && text[..range.start].ends_with('"')
-    {
-        let before = text[..range.start - 1].trim_end();
-        let before = before.strip_suffix('=').map(str::trim_end);
-        if let Some(before) = before
-            && (before.ends_with("file") || before.ends_with("page"))
-        {
-            let path = &text[range.clone()];
-            if !path.contains("${") && !path.contains("<%") {
-                return Some((range, ConfigTarget::File(path.to_string())));
-            }
-        }
-    }
-    let range = run_at(text, offset, |c| c.is_alphanumeric() || c == '_')?;
-    let word = &text[range.clone()];
-    if !word.chars().next().is_some_and(char::is_uppercase) {
-        return None;
-    }
-    Some((range, ConfigTarget::Name(word.to_string())))
 }
 
 #[cfg(test)]
@@ -943,31 +680,7 @@ mod tests {
     }
 
     #[test]
-    fn jsp_points_at_includes_and_classes() {
-        let page = "<%@ page import=\"codes.tanis.Order\" %>\n<%@ include file=\"header.jspf\" %>\n<% Order order = new Order(); %>\n<jsp:include page=\"/WEB-INF/footer.jsp\"/>\n";
-        let at = |needle: &str| page.find(needle).expect("needle") + 2;
-        let target = |offset| config_reference_at(Language::Jsp, page, offset).map(|r| r.1);
-        assert_eq!(
-            target(at("header")),
-            Some(ConfigTarget::File("header.jspf".into()))
-        );
-        assert_eq!(
-            target(at("/WEB-INF")),
-            Some(ConfigTarget::File("/WEB-INF/footer.jsp".into()))
-        );
-        assert_eq!(
-            target(at("Order order")),
-            Some(ConfigTarget::Name("Order".into()))
-        );
-        assert_eq!(
-            target(at("Order\"")),
-            Some(ConfigTarget::Name("Order".into()))
-        );
-        assert_eq!(target(at("order =")), None);
-    }
-
-    #[test]
-    fn overlays_paint_properties_variables_and_scriptlets() {
+    fn overlays_paint_properties_and_variables() {
         let classes = |language, text: &str| -> Vec<(String, Highlight)> {
             overlay_spans(language, text, 0)
                 .into_iter()
@@ -989,14 +702,5 @@ mod tests {
                 ("${HOME}".into(), Highlight::Constant)
             ]
         );
-        let jsp = classes(
-            Language::Jsp,
-            "<%-- c --%><%= user.getName() %>${cart.total}",
-        );
-        assert_eq!(jsp[0], ("<%-- c --%>".into(), Highlight::Comment));
-        assert!(jsp.contains(&("<%=".into(), Highlight::Keyword)));
-        assert!(jsp.contains(&("getName".into(), Highlight::Function)));
-        assert!(jsp.contains(&("cart".into(), Highlight::Variable)));
-        assert!(jsp.contains(&("%>".into(), Highlight::Keyword)));
     }
 }

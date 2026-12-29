@@ -49,8 +49,6 @@ pub enum Language {
     Maven,
     /// A `.gitlab-ci.yml`: YAML with its own colors and definitions (ted #178).
     GitLabCi,
-    /// JavaServer Pages: HTML with scriptlets, directives and EL expressions (ted #180).
-    Jsp,
     PlainText,
     /// A language the app added with [`Language::add`].
     Custom(CustomLanguage),
@@ -59,7 +57,7 @@ pub enum Language {
 impl Language {
     /// Every built-in language, in the order the language menu of the status bar lists them: plain
     /// text first, then by name. [`Language::all`] has the added ones too.
-    pub const ALL: [Language; 31] = [
+    pub const ALL: [Language; 30] = [
         Language::PlainText,
         Language::Avro,
         Language::Batch,
@@ -74,7 +72,6 @@ impl Language {
         Language::Java,
         Language::JavaScript,
         Language::Json,
-        Language::Jsp,
         Language::Kotlin,
         Language::Log,
         Language::Make,
@@ -145,7 +142,6 @@ impl Language {
             "xml" | "svg" | "xsd" | "xsl" | "xslt" | "plist" | "csproj" | "xaml" | "rss"
             | "atom" => Language::Xml,
             "html" | "htm" | "xhtml" => Language::Html,
-            "jsp" | "jspf" | "jspx" | "tag" => Language::Jsp,
             "mk" | "mak" => Language::Make,
             "sh" | "bash" | "zsh" | "ksh" => Language::Shell,
             "py" | "pyw" | "pyi" => Language::Python,
@@ -199,7 +195,6 @@ impl Language {
             Language::Xml => cfg!(feature = "xml") || cfg!(feature = "html"),
             Language::Maven => cfg!(feature = "xml"),
             Language::GitLabCi => cfg!(feature = "yaml"),
-            Language::Jsp => cfg!(feature = "html"),
             Language::Make => cfg!(feature = "make"),
             Language::Shell => cfg!(feature = "bash"),
             Language::Python => cfg!(feature = "python"),
@@ -264,7 +259,6 @@ impl Language {
             Language::Markdown | Language::Xml | Language::Html | Language::Maven => {
                 Some(Comment::Block("<!--", "-->"))
             }
-            Language::Jsp => Some(Comment::Block("<%--", "--%>")),
             Language::Css => Some(Comment::Block("/*", "*/")),
             Language::Json | Language::Avro | Language::Log | Language::PlainText => None,
             Language::Custom(language) => language.comment(),
@@ -284,7 +278,6 @@ impl Language {
             Language::Xml => &[".xml", ".svg"],
             Language::Maven => &["pom.xml"],
             Language::GitLabCi => &[".gitlab-ci.yml"],
-            Language::Jsp => &[".jsp", ".jspf", ".tag"],
             Language::Html => &[".html", ".htm"],
             Language::Make => &["Makefile", ".mk"],
             Language::Shell => &[".sh", ".bash", ".zsh"],
@@ -322,7 +315,6 @@ impl Language {
             Language::Xml => "XML",
             Language::Maven => "Maven POM",
             Language::GitLabCi => "GitLab CI",
-            Language::Jsp => "JSP",
             Language::Html => "HTML",
             Language::Make => "Makefile",
             Language::Shell => "Shell",
@@ -476,7 +468,6 @@ mod tests {
                 | Language::Log
                 | Language::Maven
                 | Language::GitLabCi
-                | Language::Jsp
                 | Language::PlainText
                 | Language::Custom(_) => {}
             }

@@ -320,8 +320,6 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
     static GITLAB_CI: OnceLock<Option<Grammar>> = OnceLock::new();
     #[cfg(feature = "xml")]
     static MAVEN: OnceLock<Option<Grammar>> = OnceLock::new();
-    #[cfg(feature = "html")]
-    static JSP: OnceLock<Option<Grammar>> = OnceLock::new();
     #[cfg(feature = "dockerfile")]
     static DOCKERFILE: OnceLock<Option<Grammar>> = OnceLock::new();
     #[cfg(feature = "java")]
@@ -379,13 +377,6 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
         #[cfg(feature = "html")]
         Language::Html => (
             &HTML,
-            tree_sitter_html::LANGUAGE,
-            format!("{}\n{HTML_EXTRA}", tree_sitter_html::HIGHLIGHTS_QUERY),
-        ),
-        // JSP is HTML to the grammar; its scriptlets, directives and EL are painted on top.
-        #[cfg(feature = "html")]
-        Language::Jsp => (
-            &JSP,
             tree_sitter_html::LANGUAGE,
             format!("{}\n{HTML_EXTRA}", tree_sitter_html::HIGHLIGHTS_QUERY),
         ),
@@ -559,7 +550,6 @@ mod tests {
             Helm,
             Maven,
             GitLabCi,
-            Jsp,
             Dockerfile,
             Java,
             Kotlin,
