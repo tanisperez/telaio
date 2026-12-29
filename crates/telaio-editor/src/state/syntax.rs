@@ -10,7 +10,9 @@
 
 use std::fmt;
 
-use telaio_syntax::{Highlight, HighlightSpan, Language, SyntaxTree, highlight_log_line};
+use telaio_syntax::{
+    ConfigTarget, Highlight, HighlightSpan, Language, SyntaxTree, highlight_log_line,
+};
 use telaio_text::Buffer;
 
 use super::editor::advance;
@@ -162,6 +164,11 @@ impl Syntax {
             _ => self.stale = true,
         }
         self.sync(buffer)
+    }
+
+    /// The link of a language the app added at `offset`, with its range, for go to definition.
+    pub fn link_at(&self, offset: usize) -> Option<(std::ops::Range<usize>, ConfigTarget)> {
+        self.tree.as_ref()?.link_at(offset)
     }
 
     /// The spans of the start of every line in `lines` (at most `max_bytes` of each), each

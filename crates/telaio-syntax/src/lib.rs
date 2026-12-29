@@ -12,6 +12,8 @@
 //!    once (its ranges follow the text), and reparse in the background passing that tree as
 //!    `previous`.
 //!
+//! An app can add languages while it runs with [`Language::add`].
+//!
 //! A Helm template is parsed as YAML and its Go template expressions are painted on top.
 //!
 //! Logs, batch files and the line based config files have no tree: [`highlight_log_line`] and
@@ -19,6 +21,7 @@
 
 mod batch;
 mod config;
+mod custom;
 mod editorconfig;
 mod gitignore;
 mod grammar;
@@ -36,6 +39,7 @@ mod tree;
 
 pub use batch::highlight_batch_line;
 pub use config::{ConfigTarget, config_reference_at, config_symbols};
+pub use custom::{Analysis, Analyzer, CommentDefinition, CustomLanguage, LanguageDefinition};
 pub use editorconfig::highlight_editorconfig_line;
 pub use gitignore::highlight_gitignore_line;
 pub use highlight::{Highlight, HighlightSpan};

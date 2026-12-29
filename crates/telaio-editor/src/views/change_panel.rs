@@ -66,7 +66,8 @@ impl EditorView {
         } else {
             let buffer = Buffer::from_text(original);
             SyntaxTree::parse(
-                self.state.syntax.language,
+                // Only the grammar: this is a fragment, on the main thread.
+                self.state.syntax.language.built_in(),
                 &buffer,
                 None,
                 MAX_HIGHLIGHT_BYTES,

@@ -290,6 +290,7 @@ const SQL_EXTRA: &str = r#"
 /// The grammar of a language, `None` for those without one (or if its query failed to compile,
 /// which the tests rule out).
 pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
+    let language = language.built_in();
     #[cfg(feature = "rust")]
     static RUST: OnceLock<Option<Grammar>> = OnceLock::new();
     #[cfg(feature = "javascript")]
@@ -508,7 +509,8 @@ pub(crate) fn grammar(language: Language) -> Option<&'static Grammar> {
         | Language::GitIgnore
         | Language::Properties
         | Language::Env
-        | Language::PlainText => return None,
+        | Language::PlainText
+        | Language::Custom(_) => return None,
         // A language whose grammar feature is off shows as plain text.
         #[allow(unreachable_patterns)]
         _ => return None,

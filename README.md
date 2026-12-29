@@ -318,7 +318,9 @@ let body = cx.new(|cx| {
   (`rust`, `javascript`, `typescript`, `html` for HTML, `xml` for XML (with only `html`, XML uses the HTML grammar), `markdown`, `bash`, `python`,
   ...), so an app builds only the grammars it highlights; `all-languages` turns them all on and
   `markdown-preview` adds the Markdown preview parser. A language whose grammar is off shows as
-  plain text.
+  plain text. `Language::add` adds one while the app runs: its names, comment and extensions, the
+  grammar of a built-in language, and an `Analyzer` that gives colors over it and links for go to
+  definition. It reads the whole text on the thread of the parse.
 - **Strings**: `crates/telaio-editor/locales/telaio_editor.yml` (keys `telaio_editor.*`).
 
 ## telaio-diff

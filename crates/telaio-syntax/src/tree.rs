@@ -5,9 +5,10 @@ use std::sync::Arc;
 
 use tree_sitter::{InputEdit, Parser, Point, QueryCursor, StreamingIterator, TextProvider};
 
-use crate::grammar::grammar;
+use crate::custom::Analyzed;
+use crate::grammar::{Grammar, grammar};
 use crate::highlight::resolve;
-use crate::{HighlightSpan, Language};
+use crate::{ConfigTarget, HighlightSpan, Language};
 use telaio_text::{Buffer, Rope, TextChange};
 
 /// A [`TextChange`] in tree-sitter's terms.
@@ -25,7 +26,10 @@ fn input_edit(change: &TextChange) -> InputEdit {
 
 struct Inner {
     language: Language,
-    tree: tree_sitter::Tree,
+    /// `None` only for an added language with no grammar.
+    tree: Option<tree_sitter::Tree>,
+    /// What the analyzer of an added language found.
+    analyzed: Option<Analyzed>,
     version: u64,
     /// True when edits were applied after the parse, so it is a valid base for an incremental
     /// parse and not a finished result.
@@ -43,41 +47,34 @@ impl SyntaxTree {
     ///
     /// With `previous` it is incremental, but only if `previous` came from [`SyntaxTree::edited`]
     /// (a tree that still lacks the edits is ignored and the parse is full) and has the same
-    /// language. Returns `None` for languages without a grammar and for buffers above
-    /// `max_bytes`.
+    /// language. An added language is analyzed whole each time. Returns `None` for languages
+    /// without a grammar nor an analyzer and for buffers above `max_bytes`.
     pub fn parse(
         language: Language,
         buffer: &Buffer,
         previous: Option<&SyntaxTree>,
         max_bytes: usize,
     ) -> Option<SyntaxTree> {
-        let grammar = grammar(language)?;
-        if buffer.len() > max_bytes {
+        if buffer.len() > max_bytes || !language.has_grammar() {
             return None;
         }
-        let mut parser = Parser::new();
-        parser.set_language(&grammar.language).ok()?;
-        let old = previous
-            .filter(|p| p.inner.edited && p.inner.language == language)
-            .map(|p| &p.inner.tree);
-
-        let rope: &Rope = buffer.rope();
-        let len = rope.len();
-        let tree = parser.parse_with_options(
-            &mut |byte, _| -> &[u8] {
-                if byte >= len {
-                    return &[];
-                }
-                let (chunk, start) = rope.chunk(byte);
-                &chunk.as_bytes()[byte - start..]
-            },
-            old,
-            None,
-        )?;
+        let tree = match grammar(language) {
+            Some(grammar) => Some(parse(grammar, language, buffer, previous)?),
+            None => None,
+        };
+        let analyzer = match language {
+            Language::Custom(language) => language.analyzer(),
+            _ => None,
+        };
+        let analyzed = analyzer.map(|analyzer| {
+            let text = buffer.rope().to_string();
+            Analyzed::new(analyzer.analyze(&text), &text)
+        });
         Some(SyntaxTree {
             inner: Arc::new(Inner {
                 language,
                 tree,
+                analyzed,
                 version: buffer.version(),
                 edited: false,
             }),
@@ -93,13 +90,20 @@ impl SyntaxTree {
     /// applied to the buffer.
     pub fn edited(&self, edits: &[TextChange], new_version: u64) -> SyntaxTree {
         let mut tree = self.inner.tree.clone();
+        let mut analyzed = self.inner.analyzed.clone();
         for edit in edits {
-            tree.edit(&input_edit(edit));
+            if let Some(tree) = &mut tree {
+                tree.edit(&input_edit(edit));
+            }
+            if let Some(analyzed) = &mut analyzed {
+                analyzed.edit(edit);
+            }
         }
         SyntaxTree {
             inner: Arc::new(Inner {
                 language: self.inner.language,
                 tree,
+                analyzed,
                 version: new_version,
                 edited: true,
             }),
@@ -122,22 +126,33 @@ impl SyntaxTree {
     ///
     /// Empty when `buffer` is not the version of this tree.
     pub fn highlights(&self, buffer: &Buffer, range: Range<usize>) -> Vec<HighlightSpan> {
-        let Some(grammar) = grammar(self.inner.language) else {
-            return Vec::new();
-        };
         let end = range.end.min(buffer.len());
         if buffer.version() != self.inner.version || range.start >= end {
             return Vec::new();
         }
         let range = range.start..end;
+        let spans = self.grammar_spans(buffer, range.clone());
+        match &self.inner.analyzed {
+            Some(analyzed) => analyzed.paint(spans, range),
+            None => spans,
+        }
+    }
 
+    /// The link of an added language at `offset`, with its range. As with the colors, it follows
+    /// the edits until the next parse.
+    pub fn link_at(&self, offset: usize) -> Option<(Range<usize>, ConfigTarget)> {
+        self.inner.analyzed.as_ref()?.link_at(offset)
+    }
+
+    /// The spans of the grammar and of the expressions of the built-in languages.
+    fn grammar_spans(&self, buffer: &Buffer, range: Range<usize>) -> Vec<HighlightSpan> {
+        let (Some(grammar), Some(tree)) = (grammar(self.inner.language), &self.inner.tree) else {
+            return Vec::new();
+        };
         let mut cursor = QueryCursor::new();
         cursor.set_byte_range(range.clone());
-        let mut captures = cursor.captures(
-            &grammar.query,
-            self.inner.tree.root_node(),
-            RopeText(buffer.rope()),
-        );
+        let mut captures =
+            cursor.captures(&grammar.query, tree.root_node(), RopeText(buffer.rope()));
         let mut found = Vec::new();
         while let Some((m, index)) = captures.next() {
             let capture = m.captures()[*index];
@@ -167,6 +182,34 @@ impl SyntaxTree {
         };
         crate::helm::overlay(spans, expressions, range)
     }
+}
+
+/// Parses the whole buffer, or only what changed since `previous`.
+fn parse(
+    grammar: &Grammar,
+    language: Language,
+    buffer: &Buffer,
+    previous: Option<&SyntaxTree>,
+) -> Option<tree_sitter::Tree> {
+    let mut parser = Parser::new();
+    parser.set_language(&grammar.language).ok()?;
+    let old = previous
+        .filter(|p| p.inner.edited && p.inner.language == language)
+        .and_then(|p| p.inner.tree.as_ref());
+
+    let rope: &Rope = buffer.rope();
+    let len = rope.len();
+    parser.parse_with_options(
+        &mut |byte, _| -> &[u8] {
+            if byte >= len {
+                return &[];
+            }
+            let (chunk, start) = rope.chunk(byte);
+            &chunk.as_bytes()[byte - start..]
+        },
+        old,
+        None,
+    )
 }
 
 /// Up to where a JSP is scanned from its start for its scriptlets: past it, from the line.
@@ -665,6 +708,13 @@ mod tests {
         assert!(tree.highlights(&buffer, 0..buffer.len()).is_empty());
     }
 
+    fn sexp(tree: &SyntaxTree) -> Option<std::string::String> {
+        tree.inner
+            .tree
+            .as_ref()
+            .map(|tree| tree.root_node().to_sexp())
+    }
+
     #[test]
     fn incremental_equals_full() {
         let mut buffer = Buffer::from_text(
@@ -693,10 +743,7 @@ mod tests {
                 inc.highlights(&buffer, all.clone()),
                 full.highlights(&buffer, all)
             );
-            assert_eq!(
-                inc.inner.tree.root_node().to_sexp(),
-                full.inner.tree.root_node().to_sexp()
-            );
+            assert_eq!(sexp(&inc), sexp(&full));
             tree = inc;
         }
     }

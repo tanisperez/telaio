@@ -645,6 +645,8 @@ fn pipeline_symbols(text: &str) -> Vec<Symbol> {
 /// What the name under a cursor points at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigTarget {
+    /// The name of a class or another type, defined in some file of the folder.
+    Type(String),
     /// A definition of that name in the folder: a property, a job, a stage, an anchor, a class.
     Name(String),
     /// A file, by its path as written: relative to the file's folder, or to the root of the

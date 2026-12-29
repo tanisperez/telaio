@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::HighlightSpan;
+use crate::{CustomLanguage, HighlightSpan};
 
 /// The comment syntax of a language, for Ctrl+/.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,11 +52,13 @@ pub enum Language {
     /// JavaServer Pages: HTML with scriptlets, directives and EL expressions (ted #180).
     Jsp,
     PlainText,
+    /// A language the app added with [`Language::add`].
+    Custom(CustomLanguage),
 }
 
 impl Language {
-    /// Every language, in the order the language menu of the status bar lists them: plain text
-    /// first, then by name.
+    /// Every built-in language, in the order the language menu of the status bar lists them: plain
+    /// text first, then by name. [`Language::all`] has the added ones too.
     pub const ALL: [Language; 31] = [
         Language::PlainText,
         Language::Avro,
@@ -92,8 +94,15 @@ impl Language {
     ];
 
     /// The language of a file, from its name first and then its extension (case insensitive).
-    /// Anything unknown is [`Language::PlainText`].
+    /// Then the ones the app added. Anything unknown is [`Language::PlainText`].
     pub fn detect(path: &Path) -> Language {
+        match Language::detect_built_in(path) {
+            Language::PlainText => crate::custom::detect(path).unwrap_or(Language::PlainText),
+            language => language,
+        }
+    }
+
+    fn detect_built_in(path: &Path) -> Language {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             return Language::PlainText;
         };
@@ -175,7 +184,8 @@ impl Language {
         }
     }
 
-    /// Whether a tree-sitter grammar highlights it (not logs, the languages of
+    /// Whether it has a [`SyntaxTree`](crate::SyntaxTree): a grammar or, for an added language,
+    /// its analyzer (not logs, the languages of
     /// [`Language::line_highlighter`] nor plain text).
     pub fn has_grammar(self) -> bool {
         match self {
@@ -200,6 +210,9 @@ impl Language {
             Language::Java => cfg!(feature = "java"),
             Language::Kotlin => cfg!(feature = "kotlin"),
             Language::Sql => cfg!(feature = "sql"),
+            Language::Custom(language) => {
+                language.grammar().has_grammar() || language.analyzer().is_some()
+            }
             Language::Log
             | Language::PlainText
             | Language::Batch
@@ -254,6 +267,7 @@ impl Language {
             Language::Jsp => Some(Comment::Block("<%--", "--%>")),
             Language::Css => Some(Comment::Block("/*", "*/")),
             Language::Json | Language::Avro | Language::Log | Language::PlainText => None,
+            Language::Custom(language) => language.comment(),
         }
     }
 
@@ -292,6 +306,7 @@ impl Language {
             Language::GitIgnore => &[".gitignore"],
             Language::Log => &[".log"],
             Language::PlainText => &[".txt"],
+            Language::Custom(language) => language.listed(),
         }
     }
 
@@ -329,6 +344,7 @@ impl Language {
             Language::GitIgnore => "Gitignore",
             Language::Log => "Log",
             Language::PlainText => "Plain text",
+            Language::Custom(language) => language.name(),
         }
     }
 }
@@ -461,7 +477,8 @@ mod tests {
                 | Language::Maven
                 | Language::GitLabCi
                 | Language::Jsp
-                | Language::PlainText => {}
+                | Language::PlainText
+                | Language::Custom(_) => {}
             }
         }
     }
