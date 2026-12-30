@@ -67,7 +67,7 @@ impl RenderOnce for Slider {
         let (track, fill, thumb) = if self.disabled {
             (palette.border, palette.border_strong, palette.fg_subtle)
         } else {
-            (palette.border_strong, palette.accent, palette.accent_fg)
+            (palette.border_strong, palette.accent, palette.thumb())
         };
         let halo = palette.focus_halo;
         let shadow = palette.shadow.clone();

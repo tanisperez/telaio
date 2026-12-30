@@ -291,6 +291,16 @@ mod tests {
     }
 
     #[test]
+    fn the_thumb_of_a_slider_is_light_in_every_theme() {
+        for theme in ColorTheme::ALL {
+            for dark in [false, true] {
+                let thumb = crate::Palette::new(&theme.tokens(dark), dark).thumb();
+                assert!(thumb.l > 0.9, "{theme:?}, dark {dark}: {thumb:?}");
+            }
+        }
+    }
+
+    #[test]
     fn both_modes_of_a_theme_color_the_same_captures() {
         let names = |theme: SyntaxTheme| theme.0.iter().map(|(name, _)| *name).collect::<Vec<_>>();
         let reference = names(ColorTheme::BlueMoon.syntax(true));

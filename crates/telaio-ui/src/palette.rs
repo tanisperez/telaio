@@ -437,6 +437,16 @@ impl Palette {
         self.sheet.a < 1.0
     }
 
+    /// The thumb of a slider: the lighter of the accent and its text. It lies on the window, not on
+    /// the accent, so in Graphite dark the text of the accent, almost black, could not be seen.
+    pub(crate) fn thumb(&self) -> Hsla {
+        if self.accent.l > self.accent_fg.l {
+            self.accent
+        } else {
+            self.accent_fg
+        }
+    }
+
     /// The color of the tree-sitter `capture`, as the editor paints it: the capture's own entry,
     /// else that of its first part (`function.method` takes `function`'s), else [`Self::fg`].
     pub fn syntax_color(&self, capture: &str) -> Hsla {
@@ -642,6 +652,7 @@ pub(crate) fn theme_colors_and_highlight(
     // Inserted after the macro, which reaches its recursion limit with one more entry.
     let mut colors = colors;
     colors["ring"] = serde_json::Value::from(tokens.accent);
+    colors["slider.thumb.background"] = hex_string(palette.thumb()).into();
     let highlight = serde_json::json!({
         // The line number column of every code editor, the same `raised` as the box the editors
         // sit in. Unset, it took gpui-component's input background, a lighter strip whose edge
