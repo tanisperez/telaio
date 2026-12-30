@@ -686,7 +686,11 @@ pub enum EditorEvent {
     FollowLink { offset: usize },
     /// A click on an icon of [`EditorView::set_gutter_icons`]: its `id`, and the bottom left
     /// corner of the icon in the window, where a popup about it opens (ted #218).
-    GutterIcon { id: usize, position: Point<Pixels> },
+    GutterIcon {
+        id: usize,
+        kind: GutterIconKind,
+        position: Point<Pixels>,
+    },
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -936,7 +940,8 @@ impl EditorView {
     }
 
     /// Keeps a column at the left of the gutter for [`Self::set_gutter_icons`]. The app says so
-    /// as the document opens, so the text does not move when the icons arrive.
+    /// as the document opens, so the text does not move when the icons arrive. Without it, there
+    /// is one only while there are icons.
     pub fn set_gutter_icons_column(&mut self, shown: bool, cx: &mut Context<Self>) {
         if self.gutter_icons_column != shown {
             self.gutter_icons_column = shown;
@@ -951,6 +956,25 @@ impl EditorView {
         self.state.set_gutter_icons(icons);
         self.gutter_tip = None;
         cx.notify();
+    }
+
+    /// Shows `icons` in place of those of `kinds`, and leaves the others where they are: for an
+    /// app with more than one source of icons (ted #252).
+    pub fn replace_gutter_icons(
+        &mut self,
+        kinds: &[GutterIconKind],
+        icons: Vec<GutterIcon>,
+        cx: &mut Context<Self>,
+    ) {
+        let others = (self.gutter_icons().iter())
+            .filter(|icon| !kinds.contains(&icon.kind))
+            .cloned();
+        let icons = others.chain(icons).collect();
+        self.set_gutter_icons(icons, cx);
+    }
+
+    fn shows_gutter_icons(&self) -> bool {
+        self.gutter_icons_column || !self.state.gutter_icons.is_empty()
     }
 
     /// The icons of the gutter on the lines they are in now, after the edits since they were set.
@@ -2087,7 +2111,7 @@ impl Element for EditorElement {
         } else {
             px(EDITOR_GUTTER_RIGHT)
         };
-        let gutter_width = match self.editor.read(cx).gutter_icons_column {
+        let gutter_width = match self.editor.read(cx).shows_gutter_icons() {
             true => gutter_width + px(EDITOR_GUTTER_ICONS),
             false => gutter_width,
         };
@@ -2694,7 +2718,7 @@ impl Element for EditorElement {
 
             // The app's icons, right of the change marks.
             let mut gutter_icons = Vec::new();
-            if editor.gutter_icons_column && !state.gutter_icons.is_empty() {
+            if !state.gutter_icons.is_empty() {
                 let icons = &state.gutter_icons;
                 let left = gutter.left() + px(GIT_MARK_LEFT + GIT_MARK_WIDTH + 2.0);
                 let inset = (line_height - px(EDITOR_GUTTER_ICON_SIZE)) / 2.0;
@@ -3564,6 +3588,7 @@ impl EditorElement {
                     editor.close_completion(cx);
                     cx.emit(EditorEvent::GutterIcon {
                         id: icon.id,
+                        kind: icon.kind,
                         position: bounds.bottom_left(),
                     });
                     cx.notify();

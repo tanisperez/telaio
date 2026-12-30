@@ -235,7 +235,6 @@ impl EditorsDemo {
                 typed.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
             });
             // One icon of each kind in the gutter.
-            view.set_gutter_icons_column(true, cx);
             let icon = |line, kind, tooltip: &str| GutterIcon {
                 line,
                 kind,

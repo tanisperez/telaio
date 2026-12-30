@@ -64,7 +64,7 @@ Postino as the reference implementation.
   (a PDF export). `fonts::font_options` builds the list of a Settings font picker: the bundled
   family first, the installed ones once, and the current one when it is no longer installed.
 - **Components**: `PrimaryButton`, `SecondaryButton`, `GhostButton`, `DangerButton`,
-  `NeutralButtonExt`, `IconButton`, `CloseButton` (the ghost X), modals (`framed_dialog`, `modal_header`,
+  `NeutralButtonExt`, `IconButton` (`tint` gives it a color of its own, for run and stop), `CloseButton` (the ghost X), modals (`framed_dialog`, `modal_header`,
   `modal_header_with_icon`, `modal_header_without_close`, `modal_body`, `modal_footer`,
   `modal_hints`, `open_confirm_dialog`),
   `KeyCap`, `SegmentedControl`, `select_trigger`, `MenuTrigger` (`open_on_click()` on a
@@ -312,10 +312,11 @@ let body = cx.new(|cx| {
   when `EditorEvent::VimChanged` arrives, and carries out `EditorEvent::VimCommand` (`:w`, `:q`).
 - **Menu**: `set_context_menu` gets the standard entries and the editor's `EditState` and returns
   the whole menu; `line_entries` adds Duplicate line and Delete line.
-- **Gutter icons**: `set_gutter_icons_column` keeps a column at the left of the gutter and
-  `set_gutter_icons` puts an arrow down (implemented below) or up (implements one above), a play
+- **Gutter icons**: `set_gutter_icons_column` keeps a column at the left of the gutter (without
+  it, there is one only while there are icons) and `set_gutter_icons` puts an arrow down (implemented below) or up (implements one above), a play
   button (the line runs something) or a stop one on lines, with a tooltip. They follow the edits,
-  `gutter_icons` says where they are now, and a click sends `EditorEvent::GutterIcon`.
+  `gutter_icons` says where they are now, `replace_gutter_icons` changes only the ones of some
+  kinds, and a click sends `EditorEvent::GutterIcon`.
 - **Gutter marks**: `EditorState::git_marks` takes the marks (added, modified, deleted lines) the
   app computes, from git or anything else.
 - **Languages**: `telaio-syntax` has every grammar but JSON behind a Cargo feature of its name

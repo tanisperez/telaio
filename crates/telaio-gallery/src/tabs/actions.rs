@@ -162,7 +162,8 @@ impl Gallery {
             )
     }
 
-    /// Icon buttons: small (default), large, a custom box, with a tooltip, disabled.
+    /// Icon buttons: small (default), large, a custom box, with a tooltip, with a color of its own,
+    /// disabled.
     pub(crate) fn render_icon_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let click = Self::click_record;
         h_flex()
@@ -198,6 +199,18 @@ impl Gallery {
                     .box_size(26.0)
                     .tooltip("16 px icon in a 26 px box")
                     .on_click(click(cx, "16 px icon button clicked")),
+            )
+            .child(
+                IconButton::new("ib-run", IconName::Play)
+                    .tint(cx.palette().success)
+                    .tooltip("Run")
+                    .on_click(click(cx, "Run button clicked")),
+            )
+            .child(
+                IconButton::new("ib-stop", IconName::Square)
+                    .tint(cx.palette().danger)
+                    .tooltip("Stop")
+                    .on_click(click(cx, "Stop button clicked")),
             )
             .child(IconButton::new("ib-off", IconName::Delete).disabled(true))
             .child(

@@ -6,7 +6,7 @@
 //! variant's accent tinted hover (Postino #138).
 
 use gpui_kit::IntoElement;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -15,6 +15,11 @@ use super::NeutralButtonExt;
 use super::buttons::DISABLED_OPACITY;
 use crate::PaletteExt;
 use crate::metrics::{ICON_BUTTON_LG, ICON_BUTTON_SM};
+
+/// The background of a [`IconButton::tint`] button under the pointer and pressed, as an opacity of
+/// its color.
+const TINT_HOVER: f32 = 0.22;
+const TINT_PRESSED: f32 = 0.34;
 
 /// The share of a `Size::Size` button that gpui-kit gives to its icon.
 const ICON_SCALE: f32 = 0.75;
@@ -29,6 +34,7 @@ pub struct IconButton {
     icon_size: Option<f32>,
     disabled: bool,
     selected: bool,
+    tint: Option<Hsla>,
     tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
@@ -47,6 +53,7 @@ impl IconButton {
             icon_size: None,
             disabled: false,
             selected: false,
+            tint: None,
             tooltip: None,
             on_click: None,
         }
@@ -92,6 +99,13 @@ impl IconButton {
         self
     }
 
+    /// Draws the icon in `color`, with a hover of the same color: for what a click does at once,
+    /// as running (`success`) or stopping (`danger`) a program (ted #250).
+    pub fn tint(mut self, color: Hsla) -> Self {
+        self.tint = Some(color);
+        self
+    }
+
     /// Sets the click handler.
     pub fn on_click(
         mut self,
@@ -118,11 +132,27 @@ impl IconButton {
             gpui_kit::component::Size::Small
         };
 
-        let mut button = Button::new(self.id)
-            .neutral_ghost(cx, palette.fg_muted)
+        let color = self.tint.unwrap_or(palette.fg_muted);
+        let button = Button::new(self.id);
+        let button = match self.tint {
+            Some(tint) => {
+                let transparent = tint.opacity(0.0);
+                button
+                    .custom(
+                        ButtonCustomVariant::new(cx)
+                            .color(transparent)
+                            .foreground(tint)
+                            .hover(tint.opacity(TINT_HOVER))
+                            .active(tint.opacity(TINT_PRESSED)),
+                    )
+                    .bg(transparent)
+            }
+            None => button.neutral_ghost(cx, palette.fg_muted),
+        };
+        let mut button = button
             .with_size(size)
             .icon(self.icon)
-            .text_color(palette.fg_muted)
+            .text_color(color)
             .disabled(self.disabled)
             // The fixed text color hides the theme's disabled look, so dim it like the buttons.
             .when(self.disabled, |button| button.opacity(DISABLED_OPACITY))
