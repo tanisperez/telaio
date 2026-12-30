@@ -93,15 +93,48 @@ impl<E: Styled> WindowCorners for E {}
 /// gpui-kit's `TitleBar` with its top corners inside the frame's border. `TitleBar::new()` alone
 /// rounds them with the window's own radii, so on Linux its background reaches over the border's
 /// curve and the corner looks blurred. Use this instead of `TitleBar::new()` in every app.
+///
+/// It carries [`drops_after_a_key`], so a window with this bar takes every file dropped on it.
 pub fn title_bar(window: &Window, cx: &App) -> TitleBar {
     let palette = cx.palette();
-    let bar = TitleBar::new().window_top_corners(window, cx);
+    let bar = TitleBar::new()
+        .window_top_corners(window, cx)
+        .child(drops_after_a_key());
     // gpui-kit mixes the bar's color itself, opaque.
     if palette.is_translucent() {
         bar.bg(palette.chrome)
     } else {
         bar
     }
+}
+
+/// An element that paints nothing and makes a window take the files dropped on it after a key.
+///
+/// After a key, gpui 0.3.0 takes nothing as being under the pointer until the mouse moves, and
+/// files dragged from another application do not count as a move: no `on_drop` nor `drag_over`
+/// sees them, and what is dropped is lost (telaio #111). This sends the first step of the drag
+/// again, as the move of the mouse it is.
+///
+/// [`title_bar`] has it. A window without that bar adds it to its root view.
+pub fn drops_after_a_key() -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        |_, _, window, _| {
+            window.on_mouse_event(|event: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture
+                    && cx.has_active_drag()
+                    && window.last_input_was_keyboard()
+                {
+                    let event = PlatformInput::MouseMove(event.clone());
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_event(event, cx);
+                    });
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 /// The window size used when the OS reports no display at the time the window opens.
@@ -209,7 +242,12 @@ pub fn follow_system_appearance(
 #[cfg(test)]
 mod tests {
     use super::WindowSizes;
-    use gpui_kit::{Corners, px};
+    // One by one: a glob brings the `test` of gpui, which hides the one of Rust.
+    use gpui_kit::prelude::FluentBuilder as _;
+    use gpui_kit::{
+        Context, Corners, ExternalPaths, FileDropEvent, InteractiveElement as _, IntoElement,
+        ParentElement as _, Render, Styled as _, TestAppContext, Window, div, point, px,
+    };
 
     #[test]
     fn content_corners_sit_inside_the_frame_border() {
@@ -232,5 +270,50 @@ mod tests {
         let sizes = WindowSizes::default();
         assert_eq!(sizes.default, (1440.0, 900.0));
         assert_eq!(sizes.min, (760.0, 480.0));
+    }
+
+    /// A window that counts the files dropped on it, with the element or without it.
+    struct Drops {
+        fixed: bool,
+        dropped: usize,
+    }
+
+    impl Render for Drops {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .when(self.fixed, |root| root.child(super::drops_after_a_key()))
+                .on_drop(cx.listener(|view, paths: &ExternalPaths, _, _| {
+                    view.dropped += paths.paths().len();
+                }))
+        }
+    }
+
+    /// Presses a key, drops a file and tells how many the window got.
+    fn drop_after_a_key(fixed: bool, cx: &mut TestAppContext) -> usize {
+        cx.update(gpui_kit::init);
+        let (view, cx) = cx.add_window_view(|_, _| Drops { fixed, dropped: 0 });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.simulate_keystrokes("escape");
+        let position = point(px(50.0), px(50.0));
+        cx.simulate_event(FileDropEvent::Entered {
+            position,
+            paths: ExternalPaths(vec!["a.txt".into()].into()),
+        });
+        cx.simulate_event(FileDropEvent::Pending { position });
+        cx.simulate_event(FileDropEvent::Submit { position });
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| view.dropped)
+    }
+
+    #[gpui_kit::test]
+    fn a_file_dropped_after_a_key_arrives(cx: &mut TestAppContext) {
+        assert_eq!(drop_after_a_key(true, cx), 1);
+    }
+
+    /// When this fails, gpui does it by itself and `drops_after_a_key` can go.
+    #[gpui_kit::test]
+    fn gpui_still_loses_what_is_dropped_after_a_key(cx: &mut TestAppContext) {
+        assert_eq!(drop_after_a_key(false, cx), 0);
     }
 }
