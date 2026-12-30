@@ -2797,6 +2797,12 @@ mod tests {
         state.set_cursor(Position { line: 0, column: 1 }, false);
         state.insert("\n\n", EditKind::Typing);
         assert_eq!(lines(&mut state), [(3, 0), (5, 1)]);
+        // Changing the kind of one where it is now keeps the other in its line.
+        let mut icons = state.gutter_icons.clone();
+        icons[0].kind = GutterIconKind::Stop;
+        state.set_gutter_icons(icons);
+        assert_eq!(lines(&mut state), [(3, 0), (5, 1)]);
+        assert_eq!(state.gutter_icons[0].kind, GutterIconKind::Stop);
         state.set_text("other");
         assert_eq!(lines(&mut state), []);
     }

@@ -77,6 +77,8 @@ const BLINK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(530
 const BLINK_STOP_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 /// The opacity of Vim's block cursor, so the character under it still reads.
 const BLOCK_CURSOR_ALPHA: f32 = 0.55;
+/// Opacity of the background of a run or stop icon of the gutter under the pointer.
+const GUTTER_RUN_HOVER: f32 = 0.22;
 /// The x of the git change marks from the left of the gutter.
 const GIT_MARK_LEFT: f32 = 4.0;
 /// The width of a git change mark (and the height of a deletion mark).
@@ -949,6 +951,13 @@ impl EditorView {
         self.state.set_gutter_icons(icons);
         self.gutter_tip = None;
         cx.notify();
+    }
+
+    /// The icons of the gutter on the lines they are in now, after the edits since they were set.
+    /// To change some and keep the rest where they are, as when one starts to run (ted #252).
+    pub fn gutter_icons(&mut self) -> &[GutterIcon] {
+        self.state.sync_folds();
+        &self.state.gutter_icons
     }
 
     /// Whether highlights are shown.
@@ -3281,14 +3290,29 @@ impl Element for EditorElement {
             }
             for (icon, bounds, hitbox) in &layout.gutter_icons {
                 window.set_cursor_style(CursorStyle::PointingHand, hitbox);
+                let (shape, color, hover) = match icon.kind {
+                    GutterIconKind::Implemented => {
+                        (IconName::CircleArrowDown, palette.success, palette.hover)
+                    }
+                    GutterIconKind::Implements => {
+                        (IconName::CircleArrowUp, palette.accent_text, palette.hover)
+                    }
+                    // These two do something at once, so their hover has their color.
+                    GutterIconKind::Run => (
+                        IconName::Play,
+                        palette.success,
+                        palette.success.opacity(GUTTER_RUN_HOVER),
+                    ),
+                    GutterIconKind::Stop => (
+                        IconName::Square,
+                        palette.danger,
+                        palette.danger.opacity(GUTTER_RUN_HOVER),
+                    ),
+                };
                 if hitbox.is_hovered(window) {
                     let area = bounds.dilate(px(2.0));
-                    window.paint_quad(fill(area, palette.hover).corner_radii(px(4.0)));
+                    window.paint_quad(fill(area, hover).corner_radii(px(4.0)));
                 }
-                let (shape, color) = match icon.kind {
-                    GutterIconKind::Implemented => (IconName::CircleArrowDown, palette.success),
-                    GutterIconKind::Implements => (IconName::CircleArrowUp, palette.accent_text),
-                };
                 let _ = window.paint_svg(
                     *bounds,
                     shape.path(),

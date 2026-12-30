@@ -14,9 +14,10 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use telaio_diff::{CompareLabels, CompareView, SideLabel, WorkSide};
+use telaio_editor::gutter::{GutterIcon, GutterIconKind};
 use telaio_editor::{
-    CompletionItem, Decoration, EditorDisplay, EditorState as TelaioEditorState, EditorView,
-    Language,
+    CompletionItem, Decoration, EditorDisplay, EditorEvent, EditorState as TelaioEditorState,
+    EditorView, Language,
 };
 use telaio_ui::components::{CodeEditor, MenuEntries, TextArea};
 
@@ -233,8 +234,43 @@ impl EditorsDemo {
             view.set_completion(script_completions, |typed| {
                 typed.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
             });
+            // One icon of each kind in the gutter.
+            view.set_gutter_icons_column(true, cx);
+            let icon = |line, kind, tooltip: &str| GutterIcon {
+                line,
+                kind,
+                id: line,
+                tooltip: tooltip.into(),
+            };
+            view.set_gutter_icons(
+                vec![
+                    icon(0, GutterIconKind::Run, "Run"),
+                    icon(1, GutterIconKind::Stop, "Stop"),
+                    icon(2, GutterIconKind::Implemented, "Implemented"),
+                    icon(3, GutterIconKind::Implements, "Implements"),
+                ],
+                cx,
+            );
             view
         });
+        // A click on play or stop changes it into the other one.
+        cx.subscribe(&script, |script, event: &EditorEvent, cx| {
+            let EditorEvent::GutterIcon { id, .. } = event else {
+                return;
+            };
+            script.update(cx, |view, cx| {
+                let mut icons = view.gutter_icons().to_vec();
+                for icon in icons.iter_mut().filter(|icon| icon.id == *id) {
+                    (icon.kind, icon.tooltip) = match icon.kind {
+                        GutterIconKind::Run => (GutterIconKind::Stop, "Stop".into()),
+                        GutterIconKind::Stop => (GutterIconKind::Run, "Run".into()),
+                        kind => (kind, icon.tooltip.clone()),
+                    };
+                }
+                view.set_gutter_icons(icons, cx);
+            });
+        })
+        .detach();
         let response = cx.new(|cx| {
             let mut view = EditorView::new(
                 TelaioEditorState::with_text(&READONLY_SAMPLE.repeat(40), Language::Json),
@@ -371,7 +407,7 @@ impl Gallery {
                 &demo.body,
             ))
             .child(item(
-                "Script: relaxed line height, autocompletion (type or Ctrl+Space), Duplicate line and Delete line",
+                "Script: relaxed line height, autocompletion (type or Ctrl+Space), icons in the gutter (a click on play or stop changes it), Duplicate line and Delete line",
                 &demo.script,
             ))
             .child(item(

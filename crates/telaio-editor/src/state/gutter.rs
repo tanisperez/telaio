@@ -40,14 +40,18 @@ pub struct GitMarks {
     pub marks: Arc<Vec<GutterMark>>,
 }
 
-/// What an icon of the gutter stands for, between a type or a method and what implements it
-/// (ted #218).
+/// What an icon of the gutter stands for: the way between a type or a method and what implements
+/// it (ted #218), or a line that runs something (ted #252).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GutterIconKind {
     /// Implemented or overridden below: an arrow down.
     Implemented,
     /// Implements or overrides one above: an arrow up.
     Implements,
+    /// The line runs something: a play button.
+    Run,
+    /// What the line runs is running, and a click stops it: a square.
+    Stop,
 }
 
 /// An icon of the gutter, on the left of a line's number. A click sends
