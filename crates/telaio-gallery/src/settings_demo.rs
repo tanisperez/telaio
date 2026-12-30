@@ -441,7 +441,9 @@ fn render_sample_settings(
         .heading(CATEGORIES[category.min(CATEGORIES.len() - 1)].1)
         .sections(sections)
         .footer(
-            "Changes apply immediately.",
+            div()
+                .truncate()
+                .child("Changes apply immediately, and are kept in ~/.config/app/settings.toml"),
             GhostButton::new("settings-reset", "Reset to defaults").on_click(move |_, _, cx| {
                 let _ = reset.update(cx, |gallery, cx| {
                     let demo = &mut gallery.settings;

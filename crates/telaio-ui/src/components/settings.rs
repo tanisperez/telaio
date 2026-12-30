@@ -254,12 +254,14 @@ impl RenderOnce for SettingsLayout {
                         .rounded_bl(px(0.0))
                         .justify_between()
                         .child(
+                            // In a narrow window the start gives way, never the buttons.
                             div()
+                                .min_w_0()
                                 .text_color(palette.fg_subtle)
                                 .text_size(px(12.0))
                                 .child(start),
                         )
-                        .child(end),
+                        .child(div().flex_none().child(end)),
                 )
             });
 
@@ -450,5 +452,45 @@ impl RenderOnce for SectionHeading {
                         .child(text),
                 )
             })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use gpui_kit::{
+        Context, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
+        TestAppContext, Window, div, px, size,
+    };
+
+    use super::SettingsLayout;
+
+    /// The settings with a long path at the foot, next to a button.
+    struct Settings;
+
+    impl Render for Settings {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().flex().child(
+                SettingsLayout::new("settings").footer(
+                    div().truncate().child("~/a/very/long/path/".repeat(12)),
+                    div()
+                        .debug_selector(|| "button".into())
+                        .w(px(180.0))
+                        .child("Open"),
+                ),
+            )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_long_start_does_not_push_the_end_of_the_footer_out(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let (_, cx) = cx.add_window_view(|_, _| Settings);
+        cx.simulate_resize(size(px(520.0), px(500.0)));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let button = cx.debug_bounds("button").unwrap();
+        assert_eq!(button.size.width, px(180.0));
+        assert!(button.right() <= px(520.0), "{button:?}");
     }
 }
